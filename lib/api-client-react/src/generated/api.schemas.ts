@@ -157,17 +157,61 @@ export interface Brand {
   name: string;
   /** @nullable */
   nameEn?: string | null;
+  /**
+     * Brand-wide supplier discount %
+     * @nullable
+     */
+  discount?: number | null;
+  productCount?: number;
   createdAt?: string;
 }
 
 export interface BrandInput {
   name: string;
   nameEn?: string;
+  /** @nullable */
+  discount?: number | null;
 }
 
 export interface BrandUpdate {
   name?: string;
   nameEn?: string;
+  /** @nullable */
+  discount?: number | null;
+}
+
+export interface BrandDiscountInput {
+  discount: number;
+  dryRun?: boolean;
+  productIds?: number[];
+}
+
+export interface BrandDiscountItem {
+  id: number;
+  nameAr: string;
+  /** @nullable */
+  sku?: string | null;
+  isActive: boolean;
+  listPrice: number;
+  sellingPrice: number;
+  oldDiscount: number;
+  newDiscount: number;
+  oldCost: number;
+  newCost: number;
+  newNetPurchasePrice: number;
+  oldMargin: number;
+  newMargin: number;
+  skipped: boolean;
+  selected: boolean;
+}
+
+export interface BrandDiscountResult {
+  brandId: number;
+  discount: number;
+  dryRun: boolean;
+  updated: number;
+  skippedCount: number;
+  items: BrandDiscountItem[];
 }
 
 export interface Unit {

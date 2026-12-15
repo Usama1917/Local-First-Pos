@@ -349,6 +349,26 @@ paths:
       responses:
         "200":
           description: Deleted
+  /brands/{id}/apply-discount:
+    post:
+      operationId: applyBrandDiscount
+      tags: [brands]
+      summary: Set the supplier discount of all (or chosen) products of a brand; dryRun previews
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BrandDiscountInput"
+      responses:
+        "200":
+          description: Preview or result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrandDiscountResult"
 
   # Units
   /units:
@@ -2169,6 +2189,8 @@ components:
         id: { type: integer }
         name: { type: string }
         nameEn: { type: ["string", "null"] }
+        discount: { type: ["number", "null"], description: "Brand-wide supplier discount %" }
+        productCount: { type: integer }
         createdAt: { type: string }
     BrandInput:
       type: object
@@ -2176,11 +2198,52 @@ components:
       properties:
         name: { type: string }
         nameEn: { type: string }
+        discount: { type: ["number", "null"] }
     BrandUpdate:
       type: object
       properties:
         name: { type: string }
         nameEn: { type: string }
+        discount: { type: ["number", "null"] }
+    BrandDiscountInput:
+      type: object
+      required: [discount]
+      properties:
+        discount: { type: number }
+        dryRun: { type: boolean }
+        productIds: { type: array, items: { type: integer } }
+    BrandDiscountItem:
+      type: object
+      required: [id, nameAr, listPrice, sellingPrice, oldDiscount, newDiscount, oldCost, newCost, newNetPurchasePrice, oldMargin, newMargin, skipped, selected, isActive]
+      properties:
+        id: { type: integer }
+        nameAr: { type: string }
+        sku: { type: ["string", "null"] }
+        isActive: { type: boolean }
+        listPrice: { type: number }
+        sellingPrice: { type: number }
+        oldDiscount: { type: number }
+        newDiscount: { type: number }
+        oldCost: { type: number }
+        newCost: { type: number }
+        newNetPurchasePrice: { type: number }
+        oldMargin: { type: number }
+        newMargin: { type: number }
+        skipped: { type: boolean }
+        selected: { type: boolean }
+    BrandDiscountResult:
+      type: object
+      required: [brandId, discount, dryRun, updated, skippedCount, items]
+      properties:
+        brandId: { type: integer }
+        discount: { type: number }
+        dryRun: { type: boolean }
+        updated: { type: integer }
+        skippedCount: { type: integer }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BrandDiscountItem"
 
     # Unit
     Unit:

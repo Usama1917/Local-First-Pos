@@ -9,4 +9,6 @@
 export interface BrandUpdate {
   name?: string;
   nameEn?: string;
+  /** @nullable */
+  discount?: number | null;
 }

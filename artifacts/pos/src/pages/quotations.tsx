@@ -394,7 +394,19 @@ function QuotationDialog({ onClose, open, quotationId, onOpenQuotation }: {
                           <Minus className="h-3 w-3" />
                         </Button>
                       )}
-                      <span className="w-8 text-center">{item.quantity}</span>
+                      {readOnly ? (
+                        <span className="w-8 text-center">{item.quantity}</span>
+                      ) : (
+                        // Typed directly (big counts / fractions) as well as +/−.
+                        <NumericInput
+                          className="h-7 w-16 px-1 text-center font-semibold"
+                          inputMode="decimal"
+                          value={item.quantity}
+                          aria-label={`كمية ${item.productName}`}
+                          onFocus={e => e.currentTarget.select()}
+                          onValue={n => { if (n > 0) setCart(prev => prev.map((i, ix) => ix !== idx ? i : { ...i, quantity: n, total: lineTotal(n, i.unitPrice, i.discountPercent) })); }}
+                        />
+                      )}
                       {!readOnly && (
                         <Button variant="outline" size="icon" className="h-6 w-6" onClick={() => setCart(prev => prev.map((i, ix) => { if (ix !== idx) return i; const q = i.quantity + 1; return { ...i, quantity: q, total: lineTotal(q, i.unitPrice, i.discountPercent) }; }))}>
                           <Plus className="h-3 w-3" />

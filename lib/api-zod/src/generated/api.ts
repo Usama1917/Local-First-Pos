@@ -342,6 +342,8 @@ export const ListBrandsResponseItem = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "nameEn": zod.string().nullish(),
+  "discount": zod.number().nullish().describe('Brand-wide supplier discount %'),
+  "productCount": zod.number().optional(),
   "createdAt": zod.string().optional()
 })
 export const ListBrandsResponse = zod.array(ListBrandsResponseItem)
@@ -352,7 +354,8 @@ export const ListBrandsResponse = zod.array(ListBrandsResponseItem)
  */
 export const CreateBrandBody = zod.object({
   "name": zod.string(),
-  "nameEn": zod.string().optional()
+  "nameEn": zod.string().optional(),
+  "discount": zod.number().nullish()
 })
 
 
@@ -362,19 +365,61 @@ export const UpdateBrandParams = zod.object({
 
 export const UpdateBrandBody = zod.object({
   "name": zod.string().optional(),
-  "nameEn": zod.string().optional()
+  "nameEn": zod.string().optional(),
+  "discount": zod.number().nullish()
 })
 
 export const UpdateBrandResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "nameEn": zod.string().nullish(),
+  "discount": zod.number().nullish().describe('Brand-wide supplier discount %'),
+  "productCount": zod.number().optional(),
   "createdAt": zod.string().optional()
 })
 
 
 export const DeleteBrandParams = zod.object({
   "id": zod.coerce.number()
+})
+
+
+/**
+ * @summary Set the supplier discount of all (or chosen) products of a brand; dryRun previews
+ */
+export const ApplyBrandDiscountParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const ApplyBrandDiscountBody = zod.object({
+  "discount": zod.number(),
+  "dryRun": zod.boolean().optional(),
+  "productIds": zod.array(zod.number()).optional()
+})
+
+export const ApplyBrandDiscountResponse = zod.object({
+  "brandId": zod.number(),
+  "discount": zod.number(),
+  "dryRun": zod.boolean(),
+  "updated": zod.number(),
+  "skippedCount": zod.number(),
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "nameAr": zod.string(),
+  "sku": zod.string().nullish(),
+  "isActive": zod.boolean(),
+  "listPrice": zod.number(),
+  "sellingPrice": zod.number(),
+  "oldDiscount": zod.number(),
+  "newDiscount": zod.number(),
+  "oldCost": zod.number(),
+  "newCost": zod.number(),
+  "newNetPurchasePrice": zod.number(),
+  "oldMargin": zod.number(),
+  "newMargin": zod.number(),
+  "skipped": zod.boolean(),
+  "selected": zod.boolean()
+}))
 })
 
 

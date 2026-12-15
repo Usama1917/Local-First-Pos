@@ -62,6 +62,7 @@ export function initializeSchema() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       nameEn TEXT,
+      discount REAL,
       createdAt TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -448,6 +449,9 @@ export function initializeSchema() {
   // Migrations for columns added after the first release (CREATE TABLE IF NOT
   // EXISTS won't add a column to a pre-existing table).
   ensureColumn("products", "soldByWeight", "INTEGER NOT NULL DEFAULT 0");
+  // Brand-wide supplier discount % (NULL = not set). Applied to the brand's products
+  // in one step from the brands tab, and pre-fills new products of that brand.
+  ensureColumn("brands", "discount", "REAL");
   // Running total of commission already paid out to the craftsman for this invoice.
   ensureColumn("sales_invoices", "commissionPaid", "REAL NOT NULL DEFAULT 0");
   // Per-user allowed page keys (JSON array). NULL for admins (full access).

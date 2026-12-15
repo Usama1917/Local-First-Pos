@@ -116,6 +116,18 @@ function ProductFormFields({
   const updateForm = (key: string, val: any) => {
     setForm((prev: any) => {
       const updated = { ...prev, [key]: val };
+      // Picking a brand pre-fills its brand-wide discount, unless a different
+      // discount was typed by hand (empty/0 or the old brand's discount get replaced).
+      if (key === "brandId") {
+        const find = (id: any) => (brands as any[])?.find((b: any) => String(b.id) === String(id));
+        const next = find(val)?.discount;
+        const cur = parseFloat(prev.supplierDiscount) || 0;
+        const oldBrandDisc = find(prev.brandId)?.discount ?? null;
+        if (next != null && (cur === 0 || cur === oldBrandDisc)) {
+          updated.supplierDiscount = String(next);
+          Object.assign(updated, calcPrices(updated));
+        }
+      }
       if (["listPrice", "supplierDiscount", "extraCost"].includes(key)) Object.assign(updated, calcPrices(updated));
       return updated;
     });

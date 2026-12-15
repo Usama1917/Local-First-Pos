@@ -7,10 +7,6 @@ import {
   useGetSupplier,
   useGetSupplierPayments,
   useAddSupplierPayment,
-  useListBrands,
-  useCreateBrand,
-  useUpdateBrand,
-  useDeleteBrand,
   useListCategories,
   useCreateCategory,
   useUpdateCategory,
@@ -22,12 +18,12 @@ import {
   getListSuppliersQueryKey,
   getGetSupplierQueryKey,
   getGetSupplierPaymentsQueryKey,
-  getListBrandsQueryKey,
   getListCategoriesQueryKey,
   getListUnitsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { DeleteButton } from "@/components/ui/delete-confirm";
+import { BrandsTab } from "@/components/brands-tab";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -131,19 +127,7 @@ export default function SuppliersPage() {
           />
         </TabsContent>
         <TabsContent value="brands">
-          <AttributeTab
-            singular="الماركة"
-            addLabel="إضافة ماركة"
-            emptyLabel="لا توجد ماركات"
-            headerLabel="الماركة"
-            Icon={Tag}
-            entity="brands"
-            useList={useListBrands}
-            useCreate={useCreateBrand}
-            useUpdate={useUpdateBrand}
-            useDelete={useDeleteBrand}
-            getQueryKey={getListBrandsQueryKey}
-          />
+          <BrandsTab />
         </TabsContent>
         <TabsContent value="units">
           <AttributeTab

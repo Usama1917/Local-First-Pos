@@ -11,5 +11,11 @@ export interface Brand {
   name: string;
   /** @nullable */
   nameEn?: string | null;
+  /**
+     * Brand-wide supplier discount %
+     * @nullable
+     */
+  discount?: number | null;
+  productCount?: number;
   createdAt?: string;
 }

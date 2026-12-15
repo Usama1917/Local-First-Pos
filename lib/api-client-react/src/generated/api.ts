@@ -24,6 +24,8 @@ import type {
   BackupInfo,
   BestSellerItem,
   Brand,
+  BrandDiscountInput,
+  BrandDiscountResult,
   BrandInput,
   BrandUpdate,
   Category,
@@ -1759,6 +1761,78 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getDeleteBrandMutationOptions(options));
+    }
+
+export const getApplyBrandDiscountUrl = (id: number,) => {
+
+
+
+
+  return `/api/brands/${id}/apply-discount`
+}
+
+/**
+ * @summary Set the supplier discount of all (or chosen) products of a brand; dryRun previews
+ */
+export const applyBrandDiscount = async (id: number,
+    brandDiscountInput: BrandDiscountInput, options?: RequestInit): Promise<BrandDiscountResult> => {
+
+  return customFetch<BrandDiscountResult>(getApplyBrandDiscountUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      brandDiscountInput,)
+  }
+);}
+
+
+
+
+export const getApplyBrandDiscountMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyBrandDiscount>>, TError,{id: number;data: BodyType<BrandDiscountInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof applyBrandDiscount>>, TError,{id: number;data: BodyType<BrandDiscountInput>}, TContext> => {
+
+const mutationKey = ['applyBrandDiscount'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof applyBrandDiscount>>, {id: number;data: BodyType<BrandDiscountInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  applyBrandDiscount(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApplyBrandDiscountMutationResult = NonNullable<Awaited<ReturnType<typeof applyBrandDiscount>>>
+    export type ApplyBrandDiscountMutationBody = BodyType<BrandDiscountInput>
+    export type ApplyBrandDiscountMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Set the supplier discount of all (or chosen) products of a brand; dryRun previews
+ */
+export const useApplyBrandDiscount = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyBrandDiscount>>, TError,{id: number;data: BodyType<BrandDiscountInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof applyBrandDiscount>>,
+        TError,
+        {id: number;data: BodyType<BrandDiscountInput>},
+        TContext
+      > => {
+      return useMutation(getApplyBrandDiscountMutationOptions(options));
     }
 
 export const getListUnitsUrl = () => {

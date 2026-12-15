@@ -9,4 +9,6 @@
 export interface BrandInput {
   name: string;
   nameEn?: string;
+  /** @nullable */
+  discount?: number | null;
 }
