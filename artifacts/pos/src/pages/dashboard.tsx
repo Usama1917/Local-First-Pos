@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { formatCurrency, formatNumber } from "@/lib/format";
 import { Link, useLocation } from "wouter";
 import { canAccess, type SessionUser } from "@/lib/pages";
+import { TodayProfitCard } from "@/components/profit-log";
 import { Receipt, FileText, Package, ShoppingCart, TrendingUp, AlertCircle, Clock, PlusCircle, Zap, ArrowUp, ArrowDown, Wallet } from "lucide-react";
 import { toast } from "sonner";
 
@@ -182,7 +183,7 @@ export default function Dashboard() {
         </Card>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">مبيعات اليوم</CardTitle>
@@ -196,6 +197,8 @@ export default function Dashboard() {
             </p>
           </CardContent>
         </Card>
+
+        <TodayProfitCard summary={summary} loading={isSummaryLoading} />
         
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">

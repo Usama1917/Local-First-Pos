@@ -80,6 +80,13 @@ export interface UsersPage {
 }
 
 export interface DashboardSummary {
+  /** Today's sales profit (total − cost − commission ± returns) */
+  todayProfit?: number;
+  todayProfitMargin?: number;
+  todayExpenses?: number;
+  /** todayProfit − today's operating expenses */
+  todayNetProfit?: number;
+  todayZeroCostLines?: number;
   todaySales: number;
   todayCash: number;
   todayCredit: number;
@@ -89,6 +96,41 @@ export interface DashboardSummary {
   lowStockCount: number;
   pendingQuotations: number;
   stockValue?: number;
+}
+
+export interface ProfitLogDay {
+  date: string;
+  invoiceCount: number;
+  revenue: number;
+  cost: number;
+  commission: number;
+  profit: number;
+  expenses: number;
+  netProfit: number;
+  margin: number;
+  zeroCostLines: number;
+}
+
+export type ProfitLogTotals = {
+  dayCount: number;
+  invoiceCount: number;
+  revenue: number;
+  cost: number;
+  commission: number;
+  profit: number;
+  expenses: number;
+  netProfit: number;
+  margin: number;
+  zeroCostLines: number;
+};
+
+export interface ProfitLog {
+  /** @nullable */
+  firstDate?: string | null;
+  dateFrom: string;
+  dateTo: string;
+  days: ProfitLogDay[];
+  totals: ProfitLogTotals;
 }
 
 export interface Category {
@@ -1682,6 +1724,11 @@ export interface ExpensesDueSummary {
   monthTotal: number;
   items: DueExpense[];
 }
+
+export type GetProfitLogParams = {
+dateFrom?: string;
+dateTo?: string;
+};
 
 export type ListProductsParams = {
 search?: string;

@@ -118,6 +118,11 @@ export const DeleteUserParams = zod.object({
  * @summary Get dashboard summary stats
  */
 export const GetDashboardSummaryResponse = zod.object({
+  "todayProfit": zod.number().optional().describe('Today\'s sales profit (total − cost − commission ± returns)'),
+  "todayProfitMargin": zod.number().optional(),
+  "todayExpenses": zod.number().optional(),
+  "todayNetProfit": zod.number().optional().describe('todayProfit − today\'s operating expenses'),
+  "todayZeroCostLines": zod.number().optional(),
   "todaySales": zod.number(),
   "todayCash": zod.number(),
   "todayCredit": zod.number(),
@@ -127,6 +132,45 @@ export const GetDashboardSummaryResponse = zod.object({
   "lowStockCount": zod.number(),
   "pendingQuotations": zod.number(),
   "stockValue": zod.number().optional()
+})
+
+
+/**
+ * @summary Profit per day from the first day of use (or a date range)
+ */
+export const GetProfitLogQueryParams = zod.object({
+  "dateFrom": zod.coerce.string().optional(),
+  "dateTo": zod.coerce.string().optional()
+})
+
+export const GetProfitLogResponse = zod.object({
+  "firstDate": zod.string().nullish(),
+  "dateFrom": zod.string(),
+  "dateTo": zod.string(),
+  "days": zod.array(zod.object({
+  "date": zod.string(),
+  "invoiceCount": zod.number(),
+  "revenue": zod.number(),
+  "cost": zod.number(),
+  "commission": zod.number(),
+  "profit": zod.number(),
+  "expenses": zod.number(),
+  "netProfit": zod.number(),
+  "margin": zod.number(),
+  "zeroCostLines": zod.number()
+})),
+  "totals": zod.object({
+  "dayCount": zod.number(),
+  "invoiceCount": zod.number(),
+  "revenue": zod.number(),
+  "cost": zod.number(),
+  "commission": zod.number(),
+  "profit": zod.number(),
+  "expenses": zod.number(),
+  "netProfit": zod.number(),
+  "margin": zod.number(),
+  "zeroCostLines": zod.number()
+})
 })
 
 

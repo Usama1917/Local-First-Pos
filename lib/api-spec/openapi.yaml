@@ -160,6 +160,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DashboardSummary"
+  /dashboard/profit-log:
+    get:
+      operationId: getProfitLog
+      tags: [dashboard]
+      summary: Profit per day from the first day of use (or a date range)
+      parameters:
+        - { name: dateFrom, in: query, schema: { type: string } }
+        - { name: dateTo, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Daily profit log
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfitLog"
   /dashboard/recent-invoices:
     get:
       operationId: getRecentInvoices
@@ -2069,6 +2084,11 @@ components:
       type: object
       required: [todaySales, todayCash, todayCredit, totalReceivables, totalPayables, lowStockCount, pendingQuotations, todayInvoicesCount]
       properties:
+        todayProfit: { type: number, description: "Today's sales profit (total − cost − commission ± returns)" }
+        todayProfitMargin: { type: number }
+        todayExpenses: { type: number }
+        todayNetProfit: { type: number, description: "todayProfit − today's operating expenses" }
+        todayZeroCostLines: { type: integer }
         todaySales: { type: number }
         todayCash: { type: number }
         todayCredit: { type: number }
@@ -2078,6 +2098,46 @@ components:
         lowStockCount: { type: integer }
         pendingQuotations: { type: integer }
         stockValue: { type: number }
+
+    ProfitLogDay:
+      type: object
+      required: [date, invoiceCount, revenue, cost, commission, profit, expenses, netProfit, margin, zeroCostLines]
+      properties:
+        date: { type: string }
+        invoiceCount: { type: integer }
+        revenue: { type: number }
+        cost: { type: number }
+        commission: { type: number }
+        profit: { type: number }
+        expenses: { type: number }
+        netProfit: { type: number }
+        margin: { type: number }
+        zeroCostLines: { type: integer }
+    ProfitLog:
+      type: object
+      required: [dateFrom, dateTo, days, totals]
+      properties:
+        firstDate: { type: ["string", "null"] }
+        dateFrom: { type: string }
+        dateTo: { type: string }
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProfitLogDay"
+        totals:
+          type: object
+          required: [dayCount, invoiceCount, revenue, cost, commission, profit, expenses, netProfit, margin, zeroCostLines]
+          properties:
+            dayCount: { type: integer }
+            invoiceCount: { type: integer }
+            revenue: { type: number }
+            cost: { type: number }
+            commission: { type: number }
+            profit: { type: number }
+            expenses: { type: number }
+            netProfit: { type: number }
+            margin: { type: number }
+            zeroCostLines: { type: integer }
 
     # Category
     Category:

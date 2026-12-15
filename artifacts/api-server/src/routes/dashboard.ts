@@ -1,5 +1,6 @@
 import { Router } from "express";
 import db from "../lib/db.js";
+import { dailyProfit, firstActivityDate, sumDays } from "../lib/daily-profit.js";
 
 const router = Router();
 
@@ -56,7 +57,15 @@ router.get("/dashboard/summary", (_req, res) => {
     SELECT COALESCE(SUM(currentStock * trueCost), 0) as value FROM products WHERE isActive = 1
   `).get() as any;
 
+  // Today's profit — same per-day formula as the profit log below.
+  const todayProfit = dailyProfit(today, today)[0];
+
   res.json({
+    todayProfit: todayProfit?.profit || 0,
+    todayProfitMargin: todayProfit?.margin || 0,
+    todayExpenses: todayProfit?.expenses || 0,
+    todayNetProfit: todayProfit?.netProfit || 0,
+    todayZeroCostLines: todayProfit?.zeroCostLines || 0,
     todaySales: todayInvoices.total || 0,
     todayCash: todayInvoices.cash || 0,
     todayCredit: todayInvoices.credit || 0,
@@ -67,6 +76,19 @@ router.get("/dashboard/summary", (_req, res) => {
     pendingQuotations: pendingQuotations.count || 0,
     stockValue: stockValue.value || 0,
   });
+});
+
+// «سجل الأرباح»: profit of every day from the first day the shop used the system
+// (or a narrower dateFrom/dateTo). Days with no sales, returns or expenses are omitted.
+router.get("/dashboard/profit-log", (req, res) => {
+  const { dateFrom, dateTo } = req.query as any;
+  const isDate = (v: any) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const today = new Date().toISOString().split("T")[0];
+  const firstDate = firstActivityDate();
+  const from = isDate(dateFrom) ? dateFrom : firstDate || today;
+  const to = isDate(dateTo) ? dateTo : today;
+  const days = dailyProfit(from, to);
+  res.json({ firstDate, dateFrom: from, dateTo: to, days, totals: sumDays(days) });
 });
 
 router.get("/dashboard/recent-invoices", (_req, res) => {

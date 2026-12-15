@@ -65,6 +65,7 @@ import type {
   GetInventoryReportParams,
   GetInvoiceProfitReportParams,
   GetNextBarcode200,
+  GetProfitLogParams,
   GetProfitReportParams,
   GetPurchasesReportParams,
   GetSalesReportParams,
@@ -88,6 +89,7 @@ import type {
   ProductInput,
   ProductUpdate,
   ProductsPage,
+  ProfitLog,
   ProfitReport,
   PurchaseInvoiceDetail,
   PurchaseInvoiceInput,
@@ -805,6 +807,90 @@ export function useGetDashboardSummary<TData = Awaited<ReturnType<typeof getDash
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetDashboardSummaryQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetProfitLogUrl = (params?: GetProfitLogParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/dashboard/profit-log?${stringifiedParams}` : `/api/dashboard/profit-log`
+}
+
+/**
+ * @summary Profit per day from the first day of use (or a date range)
+ */
+export const getProfitLog = async (params?: GetProfitLogParams, options?: RequestInit): Promise<ProfitLog> => {
+
+  return customFetch<ProfitLog>(getGetProfitLogUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProfitLogQueryKey = (params?: GetProfitLogParams,) => {
+    return [
+    `/api/dashboard/profit-log`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetProfitLogQueryOptions = <TData = Awaited<ReturnType<typeof getProfitLog>>, TError = ErrorType<unknown>>(params?: GetProfitLogParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getProfitLog>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProfitLogQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProfitLog>>> = ({ signal }) => getProfitLog(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProfitLog>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetProfitLogQueryResult = NonNullable<Awaited<ReturnType<typeof getProfitLog>>>
+export type GetProfitLogQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Profit per day from the first day of use (or a date range)
+ */
+
+export function useGetProfitLog<TData = Awaited<ReturnType<typeof getProfitLog>>, TError = ErrorType<unknown>>(
+ params?: GetProfitLogParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getProfitLog>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetProfitLogQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

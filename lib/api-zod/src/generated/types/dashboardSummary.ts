@@ -7,6 +7,13 @@
  */
 
 export interface DashboardSummary {
+  /** Today's sales profit (total − cost − commission ± returns) */
+  todayProfit?: number;
+  todayProfitMargin?: number;
+  todayExpenses?: number;
+  /** todayProfit − today's operating expenses */
+  todayNetProfit?: number;
+  todayZeroCostLines?: number;
   todaySales: number;
   todayCash: number;
   todayCredit: number;
