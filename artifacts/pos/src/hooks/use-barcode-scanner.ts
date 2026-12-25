@@ -47,15 +47,16 @@ export function useBarcodeScanner(
 }
 
 /**
- * Looks up a product by a scanned code. The backend matches the barcode exactly,
- * so we prefer an exact barcode/SKU match and fall back to the first result.
+ * Looks up a product by a scanned code. Only an exact barcode/SKU
+ * match counts: the search itself is fuzzy, and guessing would sell the wrong item.
  * Returns null when nothing matches.
  */
 export async function findProductByCode(code: string): Promise<any | null> {
   try {
     const results = await searchProducts({ q: code });
     if (!results?.length) return null;
-    return results.find((r: any) => r.barcode === code || r.sku === code) ?? results[0];
+    const same = (v: any) => String(v ?? "").toLowerCase() === code.toLowerCase();
+    return results.find((r: any) => same(r.barcode)) ?? results.find((r: any) => same(r.sku)) ?? null;
   } catch {
     return null;
   }

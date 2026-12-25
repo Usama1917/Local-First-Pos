@@ -105,7 +105,7 @@ export default function POSPage() {
   });
   const original: any = amendId ? amendSource : null;
   const amendInvoice = useAmendSalesInvoice();
-  const { data: searchResults } = useSearchProducts({ q: searchQuery }, { query: { enabled: searchQuery.length >= 1, queryKey: getSearchProductsQueryKey({ q: searchQuery }) } });
+  const { data: searchResults, isFetching: searching, isError: searchFailed } = useSearchProducts({ q: searchQuery }, { query: { enabled: searchQuery.length >= 1, queryKey: getSearchProductsQueryKey({ q: searchQuery }) } });
   // Only active customers/craftsmen are selectable (archived ones are hidden).
   const { data: customersData } = useListCustomers({ isActive: true });
   const { data: craftsmenData } = useListCraftsmen({ isActive: true });
@@ -584,8 +584,11 @@ export default function POSPage() {
           {searchQuery && !(searchResults as any[])?.length && (
             <div className="text-center py-8 text-muted-foreground">
               <Package className="h-10 w-10 mx-auto mb-2 opacity-30" />
-              <p>لا توجد منتجات</p>
+              <p>{searching ? "جاري البحث..." : searchFailed ? "البحث ما اشتغلش — راجع الإنترنت وجرّب تاني" : "لا توجد منتجات"}</p>
             </div>
+          )}
+          {productResults.length >= 200 && (
+            <p className="py-2 text-center text-xs text-muted-foreground">ظاهر أول 200 صنف — اكتب كلمة كمان لتحديد البحث</p>
           )}
           {!searchQuery && (
             <div className="text-center py-8 text-muted-foreground">

@@ -124,6 +124,36 @@ test("open hosted mode starts without account secrets and serves the API directl
   assert.equal((await request(server, "/backup/info")).status, 200);
 });
 
+test("saved products are always findable: Arabic spelling, word order, long lists, archived codes", async t => {
+  const server = await start(temporary(t), { POS_AUTH_ENABLED: "", POS_ADMIN_USERNAME: "", POS_ADMIN_PASSWORD: "" });
+  t.after(() => server.stop());
+  const add = body => request(server, "/products", { method: "POST", body });
+  const find = async q => (await request(server, `/products/search?q=${encodeURIComponent(q)}`)).data.map(p => p.sku);
+  for (let i = 0; i < 30; i++) assert.equal((await add({ nameAr: `كوع مقاس ${i}`, sku: `K-${i}` })).status, 201);
+  await add({ nameAr: "محبس زاوية إيطالي ٢ بوصة", sku: "M-1", barcode: "6221234567890" });
+  await add({ nameAr: "يد دُش أسود", sku: "D-1" });
+  await add({ nameAr: "كوع 1بوصه جي اس", sku: "21325" });
+
+  assert.equal((await find("كوع")).length, 31);
+  for (const q of ["محبس ايطالي", "ايطالى محبس", "محبس 2 بوصه", "6221234567890", "m-1"]) assert.deepEqual(await find(q), ["M-1"], q);
+  assert.deepEqual(await find("دش اسود"), ["D-1"]);
+  assert.equal((await find("كوع 1 بوصة"))[0], "21325");
+  assert.equal((await find("k-2"))[0], "K-2");
+  assert.deepEqual(await find("622123"), []); // the cashier never matches half a barcode
+  assert.deepEqual(await find("%"), []);
+  const list = (await request(server, `/products?search=${encodeURIComponent("كوع")}&limit=5`)).data;
+  assert.deepEqual([list.items.length, list.total], [5, 31]);
+
+  const used = (await add({ nameAr: "صنف قديم", sku: "OLD-1", currentStock: 2 })).data;
+  await request(server, `/products/${used.id}`, { method: "DELETE" });
+  assert.deepEqual(await find("OLD-1"), []);
+  const again = await add({ nameAr: "صنف جديد", sku: "OLD-1" });
+  assert.equal(again.status, 400);
+  assert.match(again.data.error, /صنف قديم.*مؤرشف/);
+  await request(server, `/products/${used.id}`, { method: "PATCH", body: { isActive: true } });
+  assert.deepEqual(await find("OLD-1"), ["OLD-1"]);
+});
+
 test("hosted API: durable data, auth, permissions, backups, PDF and restart", async t => {
   const dir = temporary(t);
   let server = await start(dir);

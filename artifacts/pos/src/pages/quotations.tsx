@@ -364,7 +364,7 @@ function QuotationDialog({ onClose, open, quotationId, onOpenQuotation }: {
             </div>
           )}
           {productSearch && !readOnly && (
-            <div className="border rounded-lg overflow-hidden">
+            <div className="border rounded-lg max-h-72 overflow-y-auto">
               {productResults.map((p: any, i: number) => (
                 <div key={p.id} {...getItemProps(i)} className={cn("flex justify-between p-2 cursor-pointer border-b", activeIndex === i ? "nav-active" : "nav-hover")} onClick={() => addToCart(p)}>
                   <span>{p.nameAr} <span className="text-xs text-muted-foreground">({p.sku})</span></span>

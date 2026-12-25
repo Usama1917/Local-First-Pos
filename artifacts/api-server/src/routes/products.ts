@@ -1,15 +1,21 @@
 import { Router } from "express";
 import db, { nextBarcode } from "../lib/db.js";
 import { performDelete } from "../lib/deletion.js";
+import { productSearch } from "../lib/product-search.js";
 
 const router = Router();
 
 // Translate a SQLite UNIQUE violation into a friendly Arabic message (or null).
-function uniqueErrorMessage(e: any): string | null {
-  if (e?.code === "ERR_SQLITE_ERROR" && /UNIQUE constraint failed/.test(e?.message || "")) {
-    return /barcode/.test(e.message) ? "الباركود مستخدم بالفعل" : "الكود (SKU) مستخدم بالفعل";
-  }
-  return null;
+// Names the product already holding the code: an archived one is hidden from every
+// list, so "already used" alone left the user with nothing to look for.
+function uniqueErrorMessage(e: any, sku: unknown, barcode: unknown): string | null {
+  if (e?.code !== "ERR_SQLITE_ERROR" || !/UNIQUE constraint failed/.test(e?.message || "")) return null;
+  const isBarcode = /barcode/.test(e.message);
+  const value = String((isBarcode ? barcode : sku) ?? "");
+  const holder = db.prepare(`SELECT nameAr, isActive FROM products WHERE ${isBarcode ? "barcode" : "sku"} = ?`).get(value) as any;
+  const label = isBarcode ? "الباركود" : "الكود (SKU)";
+  if (!holder) return `${label} مستخدم بالفعل`;
+  return `${label} ${value} مستخدم بالفعل في «${holder.nameAr}»${holder.isActive ? "" : " — المنتج ده مؤرشف، رجّعه من زرار «المؤرشف» في شاشة المنتجات"}`;
 }
 
 const PRODUCT_SELECT = `
@@ -28,11 +34,8 @@ router.get("/products", (req, res) => {
   const conditions: string[] = [];
   const params: any[] = [];
 
-  if (search) {
-    conditions.push("(p.nameAr LIKE ? OR p.nameEn LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ?)");
-    const q = `%${search}%`;
-    params.push(q, q, q, q);
-  }
+  const match = search ? productSearch(String(search), "partial") : null;
+  if (match) { conditions.push(match.where); params.push(...match.whereParams); }
   if (categoryId) { conditions.push("p.categoryId = ?"); params.push(Number(categoryId)); }
   if (brandId) { conditions.push("p.brandId = ?"); params.push(Number(brandId)); }
   if (supplierId) { conditions.push("p.supplierId = ?"); params.push(Number(supplierId)); }
@@ -43,20 +46,22 @@ router.get("/products", (req, res) => {
   else { conditions.push("p.isActive = 1"); }
 
   const where = conditions.length ? "WHERE " + conditions.join(" AND ") : "";
-  const items = db.prepare(`${PRODUCT_SELECT} ${where} ORDER BY p.nameAr LIMIT ? OFFSET ?`).all(...params, Number(limit), Number(offset));
-  const total = (db.prepare(`SELECT COUNT(*) as c FROM products p ${where}`).get(...params) as any).c;
+  const items = db.prepare(`${PRODUCT_SELECT} ${where} ORDER BY ${match ? match.orderBy : "p.nameAr"}, p.id LIMIT ? OFFSET ?`).all(...params, ...(match?.orderParams ?? []), Number(limit), Number(offset));
+  const total = (db.prepare(`SELECT COUNT(*) as c FROM products p LEFT JOIN brands b ON p.brandId = b.id ${where}`).get(...params) as any).c;
   res.json({ items, total, limit: Number(limit), offset: Number(offset) });
 });
 
 router.get("/products/search", (req, res) => {
   const { q } = req.query as any;
   if (!q) return res.json([]);
-  const pattern = `%${q}%`;
+  // 20 used to hide the rest silently (a shop has 50+ kinds of كوع).
+  const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 200, 1), 500);
+  const match = productSearch(String(q), "exact");
   const rows = db.prepare(`
     ${PRODUCT_SELECT}
-    WHERE p.isActive = 1 AND (p.nameAr LIKE ? OR p.nameEn LIKE ? OR p.sku LIKE ? OR p.barcode = ?)
-    ORDER BY p.nameAr LIMIT 20
-  `).all(pattern, pattern, pattern, q);
+    WHERE p.isActive = 1 AND ${match.where}
+    ORDER BY ${match.orderBy}, p.id LIMIT ?
+  `).all(...match.whereParams, ...match.orderParams, limit);
   res.json(rows);
 });
 
@@ -93,7 +98,7 @@ router.post("/products", (req, res) => {
       soldByWeight ? 1 : 0, isActive ? 1 : 0, saleDiscount ?? null,
     );
   } catch (e: any) {
-    const msg = uniqueErrorMessage(e);
+    const msg = uniqueErrorMessage(e, sku, barcode);
     if (msg) return res.status(400).json({ error: msg });
     throw e;
   }
@@ -160,7 +165,7 @@ router.patch("/products/:id", (req, res) => {
       id,
     );
   } catch (e: any) {
-    const msg = uniqueErrorMessage(e);
+    const msg = uniqueErrorMessage(e, sku, barcode);
     if (msg) return res.status(400).json({ error: msg });
     throw e;
   }

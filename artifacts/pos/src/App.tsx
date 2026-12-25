@@ -43,6 +43,9 @@ const queryClient = new QueryClient({
     },
   },
 });
+// Product search is never served from cache alone: a product added a moment ago (here
+// or on another device) must show up the next time the cashier types its name.
+queryClient.setQueryDefaults(["/api/products/search"], { staleTime: 0 });
 
 function Router({ user, onLogout }: { user: SessionUser; onLogout?: () => void }) {
   const pages = allowedPages(user);

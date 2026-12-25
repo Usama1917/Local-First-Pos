@@ -1,5 +1,5 @@
 import { Table } from "@/components/ui/table";
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   useListProducts,
   useListCategories,
@@ -14,7 +14,7 @@ import {
   getListProductsQueryKey,
 } from "@workspace/api-client-react";
 import { DeleteButton } from "@/components/ui/delete-confirm";
-import { useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,7 @@ import { printLabels } from "@/lib/print-labels";
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useListKeyboardNav } from "@/hooks/use-list-keyboard-nav";
-import { Search, Plus, AlertTriangle, Package, Trash2, Pencil, Printer, Ban, RefreshCw, ScanLine } from "lucide-react";
+import { Search, Plus, AlertTriangle, Package, Trash2, Pencil, Printer, Ban, RefreshCw, ScanLine, Archive, ArchiveRestore } from "lucide-react";
 import { toast } from "sonner";
 
 const EMPTY_FORM = {
@@ -37,6 +37,22 @@ const EMPTY_FORM = {
   trueCost: "", saleDiscount: "", sellingPrice: "", minSellingPrice: "", currentStock: "0", minStock: "5",
   colorCode: "", paintType: "", packageSize: "", isActive: true,
 };
+
+// The unsaved batch is kept on this device, so leaving the page, a refresh or an
+// expired login can't lose products that were typed but not saved yet.
+const BATCH_KEY = "pos_product_batch";
+function readBatch(): { queue: any[]; form: any } {
+  try {
+    const b = JSON.parse(localStorage.getItem(BATCH_KEY) || "null");
+    return { queue: Array.isArray(b?.queue) ? b.queue : [], form: { ...EMPTY_FORM, ...(b?.form || {}) } };
+  } catch {
+    return { queue: [], form: EMPTY_FORM };
+  }
+}
+/** Something identifying or priced was typed in the add form. */
+const isFormFilled = (f: any) => !!(f.nameAr || f.sku || f.barcode || f.listPrice || f.sellingPrice);
+
+const PAGE_SIZE = 100;
 
 // Map an existing product row (numbers) into the string-based form shape.
 function productToForm(p: any) {
@@ -317,20 +333,30 @@ export default function ProductsPage() {
   const [categoryFilter, setCategoryFilter] = useState("");
   const [lowStockFilter, setLowStockFilter] = useState(false);
   const [showAddDialog, setShowAddDialog] = useState(false);
-  const [form, setForm] = useState<any>(EMPTY_FORM);
-  const [queue, setQueue] = useState<any[]>([]);
+  const [showArchived, setShowArchived] = useState(false);
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [form, setForm] = useState<any>(() => readBatch().form);
+  const [queue, setQueue] = useState<any[]>(() => readBatch().queue);
   const [editId, setEditId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState<any>(EMPTY_FORM);
+
+  useEffect(() => {
+    try {
+      if (queue.length || isFormFilled(form)) localStorage.setItem(BATCH_KEY, JSON.stringify({ queue, form }));
+      else localStorage.removeItem(BATCH_KEY);
+    } catch { /* storage full/blocked: the batch still works on this page */ }
+  }, [queue, form]);
+  useEffect(() => setLimit(PAGE_SIZE), [search, categoryFilter, lowStockFilter, showArchived]);
 
   const qc = useQueryClient();
   const params = {
     search: search || undefined,
     categoryId: categoryFilter ? Number(categoryFilter) : undefined,
     lowStock: lowStockFilter || undefined,
-    isActive: true,
-    limit: 100,
+    isActive: !showArchived,
+    limit,
   };
-  const { data, isLoading } = useListProducts(params, { query: { queryKey: getListProductsQueryKey(params) } });
+  const { data, isLoading } = useListProducts(params, { query: { queryKey: getListProductsQueryKey(params), placeholderData: keepPreviousData } });
   const { data: cats } = useListCategories({});
   const { data: brands } = useListBrands({});
   const { data: suppliers } = useListSuppliers({ isActive: true });
@@ -348,7 +374,7 @@ export default function ProductsPage() {
     if (form.barcode && queue.some((q) => q.barcode === form.barcode)) { toast.error("الباركود مكرر في القائمة"); return; }
     setQueue((prev) => [...prev, { ...form, print: true }]);
     setForm(EMPTY_FORM);
-    toast.success("تمت الإضافة للقائمة");
+    toast.success("اتضاف للدفعة — لسه ما اتحفظش، دوس «حفظ الكل» لما تخلص");
   };
 
   const removeFromQueue = (idx: number) => setQueue((prev) => prev.filter((_, i) => i !== idx));
@@ -356,6 +382,7 @@ export default function ProductsPage() {
 
   // pull a queued row back into the form to edit it
   const editFromQueue = (idx: number) => {
+    if (isFormFilled(form)) { toast.error("في منتج مكتوب فوق — ضيفه للدفعة أو امسح الخانات الأول"); return; }
     setForm(queue[idx]);
     removeFromQueue(idx);
   };
@@ -363,21 +390,31 @@ export default function ProductsPage() {
   // save every product in the batch, then print stickers for the printable ones
   const handleSubmit = async () => {
     const items = [...queue];
-    if (form.nameAr && form.sku && !items.some((i) => i.sku === form.sku)) items.push({ ...form, print: true });
+    // Never drop the product still in the form silently: complete it or stop.
+    if (isFormFilled(form)) {
+      if (!form.nameAr || !form.sku) { toast.error("المنتج المكتوب فوق ناقصه الاسم أو الكود — كمّله أو امسح الخانات"); return; }
+      if (items.some((i) => i.sku === form.sku)) { toast.error(`الكود ${form.sku} مكرر في الدفعة — غيّره أو امسح الخانات`); return; }
+      items.push({ ...form, print: true });
+    }
     if (items.length === 0) { toast.error("أضف منتج واحد على الأقل"); return; }
-    // Save sequentially; track what saved so a mid-batch failure doesn't leave the
-    // already-saved rows in the queue (which would double-save on retry).
-    const saved = new Set<string>();
+    // Save sequentially; each saved row leaves the batch at once, so a mid-batch
+    // failure keeps exactly the unsaved ones for the retry.
+    let savedCount = 0;
+    let current = items[0];
     try {
       for (const it of items) {
+        current = it;
         await createProduct.mutateAsync({ data: buildPayload(it) });
-        saved.add(it.sku);
+        savedCount++;
+        setQueue((prev) => prev.filter((q) => q.sku !== it.sku));
+        if (it.sku === form.sku) setForm(EMPTY_FORM);
       }
     } catch (e: any) {
       qc.invalidateQueries({ queryKey: getListProductsQueryKey({}) });
-      setQueue((prev) => prev.filter((q) => !saved.has(q.sku)));
-      if (saved.has(form.sku)) setForm(EMPTY_FORM);
-      toast.error(e.message || "خطأ — اتحفظ بعض المنتجات بس");
+      toast.error(
+        `«${current.nameAr}» ما اتحفظش: ${e?.data?.error || e?.message || "خطأ"}. اتحفظ ${savedCount} من ${items.length}، والباقي لسه في الدفعة`,
+        { duration: 15_000 },
+      );
       return;
     }
     qc.invalidateQueries({ queryKey: getListProductsQueryKey({}) });
@@ -413,8 +450,19 @@ export default function ProductsPage() {
     }
   };
 
-  const pendingCount = queue.length + (form.nameAr && form.sku && !queue.some((q) => q.sku === form.sku) ? 1 : 0);
+  const handleRestore = async (p: any) => {
+    try {
+      await updateProduct.mutateAsync({ id: p.id, data: { isActive: true } });
+      qc.invalidateQueries({ queryKey: getListProductsQueryKey({}) });
+      toast.success(`«${p.nameAr}» رجع للمنتجات والكاشير`);
+    } catch (e: any) {
+      toast.error(e.message || "خطأ");
+    }
+  };
+
+  const pendingCount = queue.length + (isFormFilled(form) ? 1 : 0);
   const products = (data as any)?.items || [];
+  const total = (data as any)?.total ?? 0;
 
   // Keyboard navigation for the table (Arrow Up/Down + Enter opens the edit dialog).
   const { activeIndex, onKeyDown: onSearchKeyDown, getItemProps } = useListKeyboardNav<any>({
@@ -433,9 +481,12 @@ export default function ProductsPage() {
 
           <ProductFormFields form={form} setForm={setForm} lists={lists} scanEnabled={showAddDialog} />
 
-          <Button type="button" variant="secondary" className="w-full" onClick={addToQueue}>
-            <Plus className="h-4 w-4 ml-2" />إضافة المنتج للقائمة
-          </Button>
+          <div className="flex gap-2">
+            <Button type="button" variant="secondary" className="flex-1" onClick={addToQueue}>
+              <Plus className="h-4 w-4 ml-2" />إضافة للدفعة (لسه مش محفوظ)
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setForm(EMPTY_FORM)} disabled={!isFormFilled(form)}>مسح الخانات</Button>
+          </div>
 
           {/* batch sheet */}
           <div className="border-t pt-4 mt-2 space-y-2">
@@ -481,7 +532,7 @@ export default function ProductsPage() {
                   })}
                   {queue.length === 0 && (
                     <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">
-                      لسه مفيش منتجات في الدفعة — املأ البيانات فوق واضغط "إضافة المنتج للقائمة"
+                      لسه مفيش منتجات في الدفعة — املأ البيانات فوق واضغط "إضافة للدفعة"
                     </td></tr>
                   )}
                 </tbody>
@@ -521,6 +572,16 @@ export default function ProductsPage() {
         </Button>
       </div>
 
+      {pendingCount > 0 && !showAddDialog && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm">
+          <span className="flex items-center gap-2 font-semibold">
+            <AlertTriangle className="h-4 w-4 text-amber-600" />
+            منتجات مكتوبة ولسه ما اتحفظتش: {pendingCount} — مش هتظهر في الكاشير غير لما تتحفظ
+          </span>
+          <Button size="sm" onClick={() => setShowAddDialog(true)}>كمّل واحفظ</Button>
+        </div>
+      )}
+
       <Card>
         <CardContent className="p-4">
           <div className="flex gap-3">
@@ -540,6 +601,10 @@ export default function ProductsPage() {
             <Button variant={lowStockFilter ? "destructive" : "outline"} onClick={() => setLowStockFilter(v => !v)}>
               <AlertTriangle className="h-4 w-4 ml-1" />
               نواقص
+            </Button>
+            <Button variant={showArchived ? "default" : "outline"} onClick={() => setShowArchived(v => !v)} title="المنتجات اللي اتحذفت وليها فواتير أو حركات قديمة">
+              <Archive className="h-4 w-4 ml-1" />
+              المؤرشف
             </Button>
           </div>
         </CardContent>
@@ -588,7 +653,13 @@ export default function ProductsPage() {
                           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => openEdit(p)} title="تعديل">
                             <Pencil className="h-4 w-4 text-muted-foreground" />
                           </Button>
-                          <DeleteButton entity="products" id={p.id} label={`المنتج «${p.nameAr}»`} onDelete={() => handleDelete(p.id)} />
+                          {showArchived ? (
+                            <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => handleRestore(p)} disabled={updateProduct.isPending} title="رجّع المنتج">
+                              <ArchiveRestore className="h-4 w-4 text-emerald-600" />
+                            </Button>
+                          ) : (
+                            <DeleteButton entity="products" id={p.id} label={`المنتج «${p.nameAr}»`} onDelete={() => handleDelete(p.id)} />
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -602,6 +673,12 @@ export default function ProductsPage() {
                 )}
               </tbody>
             </Table>
+          )}
+          {!isLoading && total > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-3 border-t p-3 text-sm text-muted-foreground">
+              <span>ظاهر {products.length} من {total} منتج</span>
+              {products.length < total && <Button size="sm" variant="outline" onClick={() => setLimit(10_000)}>عرض الكل</Button>}
+            </div>
           )}
         </CardContent>
       </Card>
