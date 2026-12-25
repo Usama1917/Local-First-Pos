@@ -74,12 +74,21 @@ function withQuantity(i: CartItem, quantity: number): CartItem {
   return { ...i, quantity, discount, total: gross - discount };
 }
 
+/** How «خصم الفاتورة» is typed. It is always stored and sent as an amount. */
+type DiscountMode = "amount" | "percent";
+const DISCOUNT_MODE_KEY = "pos_invoice_discount_mode";
+/** The cashier's last choice on this device (amount until they pick %). */
+const preferredDiscountMode = (): DiscountMode => {
+  try { return localStorage.getItem(DISCOUNT_MODE_KEY) === "percent" ? "percent" : "amount"; } catch { return "amount"; }
+};
+
 export default function POSPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [customerId, setCustomerId] = useState<string>("");
   const [craftsmanId, setCraftsmanId] = useState<string>("");
-  const [invoiceDiscount, setInvoiceDiscount] = useState(0);
+  const [discountMode, setDiscountMode] = useState<DiscountMode>(preferredDiscountMode);
+  const [discountValue, setDiscountValue] = useState(0); // as typed: EGP or %, per discountMode
   const [paymentType, setPaymentType] = useState<"cash" | "credit" | "partial">("cash");
   const [paidAmount, setPaidAmount] = useState<string>("");
   const [notes, setNotes] = useState("");
@@ -135,7 +144,8 @@ export default function POSPage() {
     })));
     setCustomerId(original.customerId ? String(original.customerId) : "");
     setCraftsmanId(original.craftsmanId ? String(original.craftsmanId) : "");
-    setInvoiceDiscount(original.discount || 0);
+    setDiscountMode("amount"); // invoices keep the amount only
+    setDiscountValue(original.discount || 0);
     setNotes(original.notes || "");
     // An invoice that already carried a balance most likely settles on account again.
     setSettlement(original.customerId && original.remainingAmount > 0.005 ? "account" : "cash");
@@ -155,6 +165,16 @@ export default function POSPage() {
     }
   }, [existingDraft, amendId]);
 
+  const subtotal = cart.reduce((s, i) => s + i.total, 0);
+  // A % follows the cart as items are added; an amount stays as typed.
+  const invoiceDiscount = discountMode === "percent" ? r2((subtotal * discountValue) / 100) : discountValue;
+
+  const changeDiscountMode = (mode: DiscountMode) => {
+    setDiscountMode(mode);
+    setDiscountValue((v) => Math.min(v, mode === "percent" ? 100 : subtotal));
+    try { localStorage.setItem(DISCOUNT_MODE_KEY, mode); } catch { /* the choice just isn't remembered */ }
+  };
+
   const autoSave = useCallback(() => {
     // Autosaving an amendment would overwrite an unrelated held new-sale draft.
     if (amendId) return;
@@ -163,17 +183,16 @@ export default function POSPage() {
       data: {
         type: "sales_invoice",
         entityId: "new",
-        data: JSON.stringify({ cart, customerId, craftsmanId, invoiceDiscount, paymentType, paidAmount, notes }),
+        data: JSON.stringify({ cart, customerId, craftsmanId, invoiceDiscount, discountMode, discountValue, paymentType, paidAmount, notes }),
       },
     });
-  }, [cart, customerId, craftsmanId, invoiceDiscount, paymentType, paidAmount, notes, amendId]);
+  }, [cart, customerId, craftsmanId, invoiceDiscount, discountMode, discountValue, paymentType, paidAmount, notes, amendId]);
 
   useEffect(() => {
     const timer = setTimeout(autoSave, 2000);
     return () => clearTimeout(timer);
   }, [autoSave]);
 
-  const subtotal = cart.reduce((s, i) => s + i.total, 0);
   // Clamp so an over-discount (or a stale discount after items were removed) can
   // never make the total negative and fabricate customer credit/debt.
   const total = Math.max(0, subtotal - invoiceDiscount);
@@ -281,7 +300,8 @@ export default function POSPage() {
     setCart([]);
     setCustomerId("");
     setCraftsmanId("");
-    setInvoiceDiscount(0);
+    setDiscountMode(preferredDiscountMode());
+    setDiscountValue(0);
     setPaymentType("cash");
     setPaidAmount("");
     setNotes("");
@@ -369,7 +389,9 @@ export default function POSPage() {
     setCart(draftData.cart || []);
     setCustomerId(draftData.customerId || "");
     setCraftsmanId(draftData.craftsmanId || "");
-    setInvoiceDiscount(draftData.invoiceDiscount || 0);
+    // Drafts saved before the %/amount switch carry the amount only.
+    setDiscountMode(draftData.discountMode === "percent" ? "percent" : "amount");
+    setDiscountValue(draftData.discountValue ?? draftData.invoiceDiscount ?? 0);
     setPaymentType(draftData.paymentType || "cash");
     setPaidAmount(draftData.paidAmount || "");
     setNotes(draftData.notes || "");
@@ -446,7 +468,7 @@ export default function POSPage() {
           <div className="space-y-4">
             <div className="bg-muted/50 p-4 rounded-lg space-y-1">
               <div className="flex justify-between text-sm"><span>الإجمالي الفرعي:</span><span>{formatCurrency(subtotal)}</span></div>
-              <div className="flex justify-between text-sm"><span>الخصم:</span><span>- {formatCurrency(invoiceDiscount)}</span></div>
+              <div className="flex justify-between text-sm"><span>الخصم{discountMode === "percent" && discountValue ? ` (${discountValue}%)` : ""}:</span><span>- {formatCurrency(invoiceDiscount)}</span></div>
               <div className="flex justify-between font-bold text-lg border-t pt-2"><span>الإجمالي:</span><span className="text-primary">{formatCurrency(total)}</span></div>
             </div>
 
@@ -767,9 +789,20 @@ export default function POSPage() {
             <div className="flex flex-col gap-4 xl:flex-row xl:items-end">
               <div className="w-full min-w-0 flex-1 space-y-2">
                 <div className="flex justify-between text-sm"><span className="text-muted-foreground">الإجمالي الفرعي:</span><span className="font-medium">{formatCurrency(subtotal)}</span></div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm text-muted-foreground">خصم الفاتورة:</span>
-                  <NumericInput className="h-7 w-32 text-sm" value={invoiceDiscount} onValue={(n) => setInvoiceDiscount(Math.min(n, subtotal))} placeholder="0" title="خصم على الفاتورة كلها — قيمة سالبة تعني إضافة" />
+                  <NumericInput className="h-8 w-24 text-sm" aria-label="خصم الفاتورة" value={discountValue} onValue={(n) => setDiscountValue(Math.min(n, discountMode === "percent" ? 100 : subtotal))} placeholder="0" title="خصم على الفاتورة كلها — قيمة سالبة تعني إضافة" />
+                  <div className="flex shrink-0 rounded-md border p-0.5" role="group" aria-label="نوع خصم الفاتورة">
+                    {([["percent", "%", "نسبة مئوية"], ["amount", "ج.م", "مبلغ بالجنيه"]] as const).map(([mode, label, title]) => (
+                      <Button key={mode} type="button" size="sm" variant={discountMode === mode ? "default" : "ghost"} aria-pressed={discountMode === mode}
+                        aria-label={title} title={title} className="h-7 min-w-10 px-2" onClick={() => changeDiscountMode(mode)}>
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
+                  {discountMode === "percent" && invoiceDiscount !== 0 && (
+                    <span className="whitespace-nowrap text-sm font-medium">= {formatCurrency(invoiceDiscount)}</span>
+                  )}
                 </div>
                 <div className="flex justify-between text-lg font-bold border-t pt-2">
                   <span>الإجمالي:</span>
