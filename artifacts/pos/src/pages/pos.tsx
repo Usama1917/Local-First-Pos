@@ -45,9 +45,31 @@ interface CartItem {
   soldByWeight: number;
   quantity: number;
   discount: number;
+  /** What the cashier typed in «خصم %». Absent on old drafts/amended lines (derived from `discount`). */
+  discountPercent?: number;
   total: number;
   /** Unit cost for the internal profit card. Missing on drafts saved before it existed. */
   cost?: number | null;
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** The line discount as a % of qty × price (negative = surcharge). 0 when the product has no price. */
+function linePercent(i: CartItem): number {
+  if (i.discountPercent !== undefined) return i.discountPercent;
+  const gross = i.quantity * i.sellingPrice;
+  return gross > 0 ? (i.discount / gross) * 100 : 0;
+}
+
+/**
+ * Change a line's quantity keeping its discount %. The discount is stored and sent
+ * as an amount, so it is recomputed here. A product with no price has nothing to
+ * take a % of: its amount (typed through the line total) stays as is.
+ */
+function withQuantity(i: CartItem, quantity: number): CartItem {
+  const gross = quantity * i.sellingPrice;
+  const discount = gross > 0 ? Math.min(r2((gross * linePercent(i)) / 100), gross) : i.discount;
+  return { ...i, quantity, discount, total: gross - discount };
 }
 
 export default function POSPage() {
@@ -159,7 +181,7 @@ export default function POSPage() {
       const existing = prev.find(i => i.productId === product.id);
       if (existing) {
         return prev.map(i => i.productId === product.id
-          ? { ...i, quantity: i.quantity + 1, total: (i.quantity + 1) * i.sellingPrice - i.discount }
+          ? withQuantity(i, i.quantity + 1)
           : i
         );
       }
@@ -204,9 +226,7 @@ export default function POSPage() {
       // By-piece products stay integer (floor 1); by-weight can go fractional.
       const floor = item.soldByWeight ? 0.5 : 1;
       const qty = Math.max(floor, item.quantity + delta);
-      const gross = qty * item.sellingPrice;
-      const disc = Math.min(item.discount, gross); // a smaller qty must not leave discount > line value
-      return { ...item, quantity: qty, discount: disc, total: gross - disc };
+      return withQuantity(item, qty);
     }));
   };
 
@@ -218,21 +238,16 @@ export default function POSPage() {
       const floor = item.soldByWeight ? 0.001 : 1;
       let qty = item.soldByWeight ? raw : Math.round(raw);
       if (!(qty >= floor)) qty = floor;
-      const gross = qty * item.sellingPrice;
-      const disc = Math.min(item.discount, gross);
-      return { ...item, quantity: qty, discount: disc, total: gross - disc };
+      return withQuantity(item, qty);
     }));
   };
 
-  // A NEGATIVE discount is a surcharge (adds to the line). Only the upper bound
-  // is clamped so the line total can never go below zero.
-  const updateDiscount = (idx: number, disc: number) => {
-    setCart(prev => prev.map((item, i) => {
-      if (i !== idx) return item;
-      const gross = item.quantity * item.sellingPrice;
-      const d = Math.min(disc, gross); // discount ≤ line value (no negative totals); negatives allowed
-      return { ...item, discount: d, total: gross - d };
-    }));
+  // The discount is typed as a %. A NEGATIVE % is a surcharge (adds to the line);
+  // capped at 100% so the line total can never go below zero.
+  const updateDiscountPercent = (idx: number, percent: number) => {
+    setCart(prev => prev.map((item, i) => (
+      i !== idx ? item : withQuantity({ ...item, discountPercent: Math.min(percent, 100) }, item.quantity)
+    )));
   };
 
   // Editing the line total directly back-computes the discount (negative = surcharge).
@@ -243,7 +258,7 @@ export default function POSPage() {
       if (i !== idx) return item;
       const gross = item.quantity * item.sellingPrice;
       const d = Math.round((gross - Math.max(0, t)) * 100) / 100;
-      return { ...item, discount: d, total: Math.max(0, gross - d) };
+      return { ...item, discount: d, discountPercent: gross > 0 ? (d / gross) * 100 : undefined, total: Math.max(0, gross - d) };
     }));
   };
 
@@ -633,7 +648,7 @@ export default function POSPage() {
                     <th className="p-3 text-right">المنتج</th>
                     <th className="p-3 text-center w-32">الكمية</th>
                     <th className="p-3 text-center w-28">السعر</th>
-                    <th className="p-3 text-center w-24">خصم</th>
+                    <th className="p-3 text-center w-24">خصم %</th>
                     <th className="p-3 text-left w-28">الإجمالي</th>
                     <th className="p-3 w-10"></th>
                   </tr>
@@ -674,15 +689,21 @@ export default function POSPage() {
                         </div>
                       </td>
                       <td className="p-3 text-center text-sm" data-label="سعر الوحدة">{formatCurrency(item.sellingPrice)}</td>
-                      <td className="p-3" data-label="خصم / إضافة">
+                      <td className="p-3" data-label="خصم / إضافة %">
+                        <div className="flex items-center gap-1">
                         <NumericInput
                           className={`h-7 text-xs text-center ${belowMin ? "border-amber-500 focus-visible:ring-amber-500" : ""}`}
-                          value={item.discount}
-                          aria-label={`خصم ${item.productName}`}
-                          onValue={n => updateDiscount(idx, n)}
-                          placeholder="0"
-                          title="خصم بالجنيه — قيمة سالبة تعني إضافة على السعر"
+                          value={linePercent(item)}
+                          disabled={!(item.sellingPrice > 0)}
+                          aria-label={`نسبة خصم ${item.productName}`}
+                          onValue={n => updateDiscountPercent(idx, n)}
+                          placeholder={item.sellingPrice > 0 ? "0" : "—"}
+                          title={item.sellingPrice > 0
+                            ? "نسبة خصم % — قيمة سالبة تعني إضافة على السعر"
+                            : "الصنف ده من غير سعر — اكتب المبلغ في خانة الإجمالي"}
                         />
+                        <span className="text-xs text-muted-foreground">%</span>
+                        </div>
                       </td>
                       <td className="p-3" data-label="الإجمالي">
                         <NumericInput
