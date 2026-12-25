@@ -63,6 +63,7 @@ export function initializeSchema() {
       name TEXT NOT NULL,
       nameEn TEXT,
       discount REAL,
+      saleDiscount REAL,
       createdAt TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -98,6 +99,7 @@ export function initializeSchema() {
       unitId INTEGER REFERENCES units(id),
       listPrice REAL NOT NULL DEFAULT 0,
       supplierDiscount REAL NOT NULL DEFAULT 0,
+      saleDiscount REAL,
       netPurchasePrice REAL NOT NULL DEFAULT 0,
       extraCost REAL NOT NULL DEFAULT 0,
       trueCost REAL NOT NULL DEFAULT 0,
@@ -452,6 +454,10 @@ export function initializeSchema() {
   // Brand-wide supplier discount % (NULL = not set). Applied to the brand's products
   // in one step from the brands tab, and pre-fills new products of that brand.
   ensureColumn("brands", "discount", "REAL");
+  // Selling discount % off the list price (negative = addition): sellingPrice =
+  // listPrice × (1 − saleDiscount/100). NULL = the selling price is typed by hand.
+  ensureColumn("brands", "saleDiscount", "REAL");
+  ensureColumn("products", "saleDiscount", "REAL");
   // Running total of commission already paid out to the craftsman for this invoice.
   ensureColumn("sales_invoices", "commissionPaid", "REAL NOT NULL DEFAULT 0");
   // Per-user allowed page keys (JSON array). NULL for admins (full access).

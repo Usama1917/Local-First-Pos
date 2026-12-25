@@ -2189,7 +2189,8 @@ components:
         id: { type: integer }
         name: { type: string }
         nameEn: { type: ["string", "null"] }
-        discount: { type: ["number", "null"], description: "Brand-wide supplier discount %" }
+        discount: { type: ["number", "null"], description: "Brand-wide trade (supplier) discount %; negative = addition" }
+        saleDiscount: { type: ["number", "null"], description: "Brand-wide selling discount % off the list price; negative = addition" }
         productCount: { type: integer }
         createdAt: { type: string }
     BrandInput:
@@ -2199,22 +2200,25 @@ components:
         name: { type: string }
         nameEn: { type: string }
         discount: { type: ["number", "null"] }
+        saleDiscount: { type: ["number", "null"] }
     BrandUpdate:
       type: object
       properties:
         name: { type: string }
         nameEn: { type: string }
         discount: { type: ["number", "null"] }
+        saleDiscount: { type: ["number", "null"] }
     BrandDiscountInput:
       type: object
-      required: [discount]
+      description: Send only what should change; an omitted discount leaves cost (or selling price) untouched
       properties:
         discount: { type: number }
+        saleDiscount: { type: number }
         dryRun: { type: boolean }
         productIds: { type: array, items: { type: integer } }
     BrandDiscountItem:
       type: object
-      required: [id, nameAr, listPrice, sellingPrice, oldDiscount, newDiscount, oldCost, newCost, newNetPurchasePrice, oldMargin, newMargin, skipped, selected, isActive]
+      required: [id, nameAr, listPrice, sellingPrice, oldDiscount, newDiscount, oldCost, newCost, newNetPurchasePrice, newSellingPrice, oldMargin, newMargin, skipped, selected, isActive]
       properties:
         id: { type: integer }
         nameAr: { type: string }
@@ -2227,16 +2231,20 @@ components:
         oldCost: { type: number }
         newCost: { type: number }
         newNetPurchasePrice: { type: number }
+        oldSaleDiscount: { type: ["number", "null"] }
+        newSaleDiscount: { type: ["number", "null"] }
+        newSellingPrice: { type: number }
         oldMargin: { type: number }
         newMargin: { type: number }
         skipped: { type: boolean }
         selected: { type: boolean }
     BrandDiscountResult:
       type: object
-      required: [brandId, discount, dryRun, updated, skippedCount, items]
+      required: [brandId, dryRun, updated, skippedCount, items]
       properties:
         brandId: { type: integer }
-        discount: { type: number }
+        discount: { type: ["number", "null"] }
+        saleDiscount: { type: ["number", "null"] }
         dryRun: { type: boolean }
         updated: { type: integer }
         skippedCount: { type: integer }
@@ -2285,6 +2293,7 @@ components:
         unitName: { type: ["string", "null"] }
         listPrice: { type: number }
         supplierDiscount: { type: number }
+        saleDiscount: { type: ["number", "null"], description: "Selling discount % off the list price; null = selling price typed by hand" }
         netPurchasePrice: { type: number }
         extraCost: { type: number }
         trueCost: { type: number }
@@ -2315,6 +2324,7 @@ components:
         unitId: { type: integer }
         listPrice: { type: number }
         supplierDiscount: { type: number }
+        saleDiscount: { type: ["number", "null"], description: "Selling discount % off the list price; null = selling price typed by hand" }
         netPurchasePrice: { type: number }
         extraCost: { type: number }
         trueCost: { type: number }
@@ -2342,6 +2352,7 @@ components:
         unitId: { type: integer }
         listPrice: { type: number }
         supplierDiscount: { type: number }
+        saleDiscount: { type: ["number", "null"], description: "Selling discount % off the list price; null = selling price typed by hand" }
         netPurchasePrice: { type: number }
         extraCost: { type: number }
         trueCost: { type: number }

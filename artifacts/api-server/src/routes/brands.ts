@@ -23,31 +23,34 @@ router.post("/brands", (req, res) => {
   const { name, nameEn } = req.body;
   if (!name) return res.status(400).json({ error: "الاسم مطلوب" });
   const discount = discountOrNull(req.body.discount);
-  if (discount === undefined) return res.status(400).json({ error: "نسبة الخصم غير صحيحة" });
-  const r = db.prepare("INSERT INTO brands (name, nameEn, discount) VALUES (?, ?, ?)").run(name, nameEn || null, discount);
+  const saleDiscount = discountOrNull(req.body.saleDiscount);
+  if (discount === undefined || saleDiscount === undefined) return res.status(400).json({ error: "نسبة الخصم غير صحيحة" });
+  const r = db.prepare("INSERT INTO brands (name, nameEn, discount, saleDiscount) VALUES (?, ?, ?, ?)").run(name, nameEn || null, discount, saleDiscount);
   res.status(201).json(db.prepare(`${BRAND_SELECT} WHERE b.id = ?`).get(r.lastInsertRowid));
 });
 
 router.patch("/brands/:id", (req, res) => {
   const id = Number(req.params.id);
   const { name, nameEn } = req.body;
-  const has = Object.prototype.hasOwnProperty.call(req.body, "discount");
-  const discount = has ? discountOrNull(req.body.discount) : null;
-  if (discount === undefined) return res.status(400).json({ error: "نسبة الخصم غير صحيحة" });
+  const updates: [string, number | null][] = [];
+  for (const key of ["discount", "saleDiscount"]) {
+    if (!Object.prototype.hasOwnProperty.call(req.body, key)) continue;
+    const v = discountOrNull(req.body[key]);
+    if (v === undefined) return res.status(400).json({ error: "نسبة الخصم غير صحيحة" });
+    updates.push([key, v]);
+  }
   db.prepare("UPDATE brands SET name = COALESCE(?, name), nameEn = COALESCE(?, nameEn) WHERE id = ?").run(name || null, nameEn !== undefined ? nameEn : null, id);
-  if (has) db.prepare("UPDATE brands SET discount = ? WHERE id = ?").run(discount, id);
+  for (const [key, v] of updates) db.prepare(`UPDATE brands SET ${key} = ? WHERE id = ?`).run(v, id);
   res.json(db.prepare(`${BRAND_SELECT} WHERE b.id = ?`).get(id));
 });
 
 /**
- * Change the supplier discount of a whole brand at once (e.g. the company raised
- * it from 20% to 25%). For every chosen product of the brand:
- *   supplierDiscount = discount
- *   netPurchasePrice = listPrice × (1 − discount/100)
- *   trueCost         = netPurchasePrice + extraCost
- * Selling prices are NOT touched. Products without a list price are skipped
- * (their cost was entered directly; recomputing would zero it). Past invoices keep
- * the cost they were sold at (sales_invoice_items.costAtSale).
+ * Change the discounts of a whole brand at once. Both are % off the list price and
+ * a negative one is an addition. Each is optional; an omitted one changes nothing.
+ *   discount (تجاري)  → supplierDiscount, netPurchasePrice = list × (1 − d/100), trueCost = net + extraCost
+ *   saleDiscount (بيع) → saleDiscount, sellingPrice = list × (1 − s/100)
+ * Products without a list price are skipped (recomputing would zero them). Past
+ * invoices keep the price and cost they were sold at.
  * `dryRun: true` returns the preview without saving.
  */
 router.post("/brands/:id/apply-discount", (req, res) => {
@@ -55,26 +58,34 @@ router.post("/brands/:id/apply-discount", (req, res) => {
   const brand = db.prepare("SELECT * FROM brands WHERE id = ?").get(id) as any;
   if (!brand) return res.status(404).json({ error: "غير موجود" });
   const discount = discountOrNull(req.body?.discount);
-  if (discount === undefined || discount === null) return res.status(400).json({ error: "اكتب نسبة خصم صحيحة (أقل من 100)" });
+  const saleDiscount = discountOrNull(req.body?.saleDiscount);
   const dryRun = !!req.body?.dryRun;
+  if (discount === undefined || saleDiscount === undefined || (!dryRun && discount === null && saleDiscount === null)) {
+    return res.status(400).json({ error: "اكتب نسبة خصم صحيحة (أقل من 100)" });
+  }
   const only: number[] | null = Array.isArray(req.body?.productIds) ? req.body.productIds.map(Number) : null;
 
   const products = db.prepare(`
-    SELECT id, nameAr, sku, listPrice, supplierDiscount, netPurchasePrice, extraCost, trueCost, sellingPrice, isActive
+    SELECT id, nameAr, sku, listPrice, supplierDiscount, saleDiscount, netPurchasePrice, extraCost, trueCost, sellingPrice, isActive
     FROM products WHERE brandId = ? ORDER BY nameAr
   `).all(id) as any[];
 
   const items = products.map((p) => {
     const skipped = !(p.listPrice > 0);
-    const net = skipped ? p.netPurchasePrice : r2(p.listPrice * (1 - discount / 100));
-    const cost = skipped ? p.trueCost : r2(net + (p.extraCost || 0));
-    const margin = (c: number) => (p.sellingPrice > 0 ? r2(((p.sellingPrice - c) / p.sellingPrice) * 100) : 0);
+    const setCost = !skipped && discount !== null;
+    const setSale = !skipped && saleDiscount !== null;
+    const net = setCost ? r2(p.listPrice * (1 - discount / 100)) : p.netPurchasePrice;
+    const cost = setCost ? r2(net + (p.extraCost || 0)) : p.trueCost;
+    const price = setSale ? r2(p.listPrice * (1 - saleDiscount / 100)) : p.sellingPrice;
+    const margin = (sell: number, c: number) => (sell > 0 ? r2(((sell - c) / sell) * 100) : 0);
     return {
       id: p.id, nameAr: p.nameAr, sku: p.sku, isActive: !!p.isActive,
-      listPrice: p.listPrice, sellingPrice: p.sellingPrice,
-      oldDiscount: p.supplierDiscount, newDiscount: skipped ? p.supplierDiscount : discount,
+      listPrice: p.listPrice,
+      oldDiscount: p.supplierDiscount, newDiscount: setCost ? discount : p.supplierDiscount,
       oldCost: p.trueCost, newCost: cost, newNetPurchasePrice: net,
-      oldMargin: margin(p.trueCost), newMargin: margin(cost),
+      oldSaleDiscount: p.saleDiscount, newSaleDiscount: setSale ? saleDiscount : p.saleDiscount,
+      sellingPrice: p.sellingPrice, newSellingPrice: price,
+      oldMargin: margin(p.sellingPrice, p.trueCost), newMargin: margin(price, cost),
       skipped, selected: !skipped && (!only || only.includes(p.id)),
     };
   });
@@ -82,17 +93,17 @@ router.post("/brands/:id/apply-discount", (req, res) => {
   let updated = 0;
   if (!dryRun) {
     const upd = db.prepare(`
-      UPDATE products SET supplierDiscount = ?, netPurchasePrice = ?, trueCost = ?, updatedAt = datetime('now')
+      UPDATE products SET supplierDiscount = ?, netPurchasePrice = ?, trueCost = ?, saleDiscount = ?, sellingPrice = ?, updatedAt = datetime('now')
       WHERE id = ? AND brandId = ?
     `);
     db.exec("BEGIN");
     try {
       for (const it of items) {
         if (!it.selected) continue;
-        upd.run(discount, it.newNetPurchasePrice, it.newCost, it.id, id);
+        upd.run(it.newDiscount, it.newNetPurchasePrice, it.newCost, it.newSaleDiscount, it.newSellingPrice, it.id, id);
         updated++;
       }
-      db.prepare("UPDATE brands SET discount = ? WHERE id = ?").run(discount, id);
+      db.prepare("UPDATE brands SET discount = COALESCE(?, discount), saleDiscount = COALESCE(?, saleDiscount) WHERE id = ?").run(discount, saleDiscount, id);
       db.exec("COMMIT");
     } catch (e) {
       db.exec("ROLLBACK");
@@ -103,6 +114,7 @@ router.post("/brands/:id/apply-discount", (req, res) => {
   res.json({
     brandId: id,
     discount,
+    saleDiscount,
     dryRun,
     updated,
     skippedCount: items.filter((i) => i.skipped).length,

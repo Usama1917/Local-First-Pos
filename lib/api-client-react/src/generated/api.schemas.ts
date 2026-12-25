@@ -158,10 +158,15 @@ export interface Brand {
   /** @nullable */
   nameEn?: string | null;
   /**
-     * Brand-wide supplier discount %
+     * Brand-wide trade (supplier) discount %; negative = addition
      * @nullable
      */
   discount?: number | null;
+  /**
+     * Brand-wide selling discount % off the list price; negative = addition
+     * @nullable
+     */
+  saleDiscount?: number | null;
   productCount?: number;
   createdAt?: string;
 }
@@ -171,6 +176,8 @@ export interface BrandInput {
   nameEn?: string;
   /** @nullable */
   discount?: number | null;
+  /** @nullable */
+  saleDiscount?: number | null;
 }
 
 export interface BrandUpdate {
@@ -178,10 +185,16 @@ export interface BrandUpdate {
   nameEn?: string;
   /** @nullable */
   discount?: number | null;
+  /** @nullable */
+  saleDiscount?: number | null;
 }
 
+/**
+ * Send only what should change; an omitted discount leaves cost (or selling price) untouched
+ */
 export interface BrandDiscountInput {
-  discount: number;
+  discount?: number;
+  saleDiscount?: number;
   dryRun?: boolean;
   productIds?: number[];
 }
@@ -199,6 +212,11 @@ export interface BrandDiscountItem {
   oldCost: number;
   newCost: number;
   newNetPurchasePrice: number;
+  /** @nullable */
+  oldSaleDiscount?: number | null;
+  /** @nullable */
+  newSaleDiscount?: number | null;
+  newSellingPrice: number;
   oldMargin: number;
   newMargin: number;
   skipped: boolean;
@@ -207,7 +225,10 @@ export interface BrandDiscountItem {
 
 export interface BrandDiscountResult {
   brandId: number;
-  discount: number;
+  /** @nullable */
+  discount?: number | null;
+  /** @nullable */
+  saleDiscount?: number | null;
   dryRun: boolean;
   updated: number;
   skippedCount: number;
@@ -257,6 +278,11 @@ export interface Product {
   unitName?: string | null;
   listPrice?: number;
   supplierDiscount?: number;
+  /**
+     * Selling discount % off the list price; null = selling price typed by hand
+     * @nullable
+     */
+  saleDiscount?: number | null;
   netPurchasePrice?: number;
   extraCost?: number;
   trueCost?: number;
@@ -292,6 +318,11 @@ export interface ProductInput {
   unitId?: number;
   listPrice?: number;
   supplierDiscount?: number;
+  /**
+     * Selling discount % off the list price; null = selling price typed by hand
+     * @nullable
+     */
+  saleDiscount?: number | null;
   netPurchasePrice?: number;
   extraCost?: number;
   trueCost?: number;
@@ -319,6 +350,11 @@ export interface ProductUpdate {
   unitId?: number;
   listPrice?: number;
   supplierDiscount?: number;
+  /**
+     * Selling discount % off the list price; null = selling price typed by hand
+     * @nullable
+     */
+  saleDiscount?: number | null;
   netPurchasePrice?: number;
   extraCost?: number;
   trueCost?: number;

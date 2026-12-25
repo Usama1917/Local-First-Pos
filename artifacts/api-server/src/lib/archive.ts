@@ -97,7 +97,7 @@ function purchaseHtml(pur: any, items: any[]): string {
     <td class="l">${money(it.netPrice)}</td>
     <td class="l b">${money(it.total)}</td></tr>`).join("");
   const body = `
-    <table><thead><tr><th class="c">#</th><th>الصنف</th><th class="c">الكمية</th><th class="l">سعر القائمة</th><th class="c">خصم</th><th class="l">صافي</th><th class="l">الإجمالي</th></tr></thead>
+    <table><thead><tr><th class="c">#</th><th>الصنف</th><th class="c">الكمية</th><th class="l">سعر الليستة</th><th class="c">خصم</th><th class="l">صافي</th><th class="l">الإجمالي</th></tr></thead>
     <tbody>${rows || `<tr><td colspan="7" class="c">لا أصناف</td></tr>`}</tbody></table>
     <div class="totals">
       <div class="grand"><span>الإجمالي</span><span>${money(pur.total)}</span></div>

@@ -19,6 +19,11 @@ export interface BrandDiscountItem {
   oldCost: number;
   newCost: number;
   newNetPurchasePrice: number;
+  /** @nullable */
+  oldSaleDiscount?: number | null;
+  /** @nullable */
+  newSaleDiscount?: number | null;
+  newSellingPrice: number;
   oldMargin: number;
   newMargin: number;
   skipped: boolean;

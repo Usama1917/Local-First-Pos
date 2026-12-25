@@ -305,7 +305,7 @@ function NewPurchaseDialog({ onClose, open, invoiceId }: { onClose: () => void; 
               {productResults.map((p: any, i: number) => (
                 <div key={p.id} {...getItemProps(i)} className={cn("flex justify-between gap-2 p-2 cursor-pointer border-b last:border-b-0", activeIndex === i ? "nav-active" : "nav-hover")} onClick={() => addProduct(p)}>
                   <span>{p.nameAr} <span className="text-xs text-muted-foreground">({p.sku})</span></span>
-                  <span className="text-sm text-muted-foreground whitespace-nowrap">قائمة: {formatCurrency(p.listPrice)}</span>
+                  <span className="text-sm text-muted-foreground whitespace-nowrap">ليستة: {formatCurrency(p.listPrice)}</span>
                 </div>
               ))}
             </div>
@@ -319,7 +319,7 @@ function NewPurchaseDialog({ onClose, open, invoiceId }: { onClose: () => void; 
             <tr>
               <th className="p-2 text-right w-[18%]">المنتج</th>
               <th className="p-2 text-center w-[9%]">الكمية</th>
-              <th className="p-2 text-left w-[10%]">سعر القائمة</th>
+              <th className="p-2 text-left w-[10%]">سعر الليستة</th>
               <th className="p-2 text-left w-[9%]">خصم %</th>
               <th className="p-2 text-left w-[10%]">صافي شراء</th>
               <th className="p-2 text-left w-[9%]">تكاليف</th>
@@ -335,7 +335,7 @@ function NewPurchaseDialog({ onClose, open, invoiceId }: { onClose: () => void; 
                 <td className="p-2 font-medium truncate">{item.productName}</td>
                 <td className="p-2"><Input type="number" disabled={readOnly} className="h-7 text-xs text-center w-full" value={item.quantity} onChange={e => updateItem(idx, "quantity", e.target.value === "" ? item.quantity : (parseFloat(e.target.value) || 0))} /></td>
                 <td className="p-2"><Input type="number" disabled={readOnly} className="h-7 text-xs w-full" value={item.listPrice} onChange={e => updateItem(idx, "listPrice", parseFloat(e.target.value) || 0)} /></td>
-                <td className="p-2"><NumericInput disabled={readOnly} className="h-7 text-xs w-full" placeholder="0" title="خصم المورد % — قيمة سالبة تعني إضافة على السعر" value={item.supplierDiscount} onValue={n => updateItem(idx, "supplierDiscount", n)} /></td>
+                <td className="p-2"><NumericInput disabled={readOnly} className="h-7 text-xs w-full" placeholder="0" title="الخصم التجاري % — قيمة سالبة تعني إضافة على السعر" value={item.supplierDiscount} onValue={n => updateItem(idx, "supplierDiscount", n)} /></td>
                 <td className="p-2 text-left text-muted-foreground">{formatCurrency(item.netPrice)}</td>
                 <td className="p-2"><Input type="number" disabled={readOnly} className="h-7 text-xs w-full" value={item.extraCost} onChange={e => updateItem(idx, "extraCost", parseFloat(e.target.value) || 0)} /></td>
                 <td className="p-2 text-left font-medium">{formatCurrency(item.trueCost)}</td>

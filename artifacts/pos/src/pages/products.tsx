@@ -34,7 +34,7 @@ import { toast } from "sonner";
 const EMPTY_FORM = {
   nameAr: "", sku: "", barcode: "", barcodeMode: "ready", soldByWeight: false, categoryId: "", brandId: "", supplierId: "", unitId: "",
   listPrice: "", supplierDiscount: "", netPurchasePrice: "", extraCost: "0",
-  trueCost: "", sellingPrice: "", minSellingPrice: "", currentStock: "0", minStock: "5",
+  trueCost: "", saleDiscount: "", sellingPrice: "", minSellingPrice: "", currentStock: "0", minStock: "5",
   colorCode: "", paintType: "", packageSize: "", isActive: true,
 };
 
@@ -45,7 +45,7 @@ function productToForm(p: any) {
     nameAr: p.nameAr ?? "", sku: p.sku ?? "", barcode: p.barcode ?? "", barcodeMode: "ready", soldByWeight: !!p.soldByWeight,
     categoryId: str(p.categoryId), brandId: str(p.brandId), supplierId: str(p.supplierId), unitId: str(p.unitId),
     listPrice: str(p.listPrice), supplierDiscount: str(p.supplierDiscount, "0"), netPurchasePrice: str(p.netPurchasePrice),
-    extraCost: str(p.extraCost, "0"), trueCost: str(p.trueCost), sellingPrice: str(p.sellingPrice),
+    extraCost: str(p.extraCost, "0"), trueCost: str(p.trueCost), saleDiscount: str(p.saleDiscount), sellingPrice: str(p.sellingPrice),
     minSellingPrice: str(p.minSellingPrice), currentStock: str(p.currentStock, "0"), minStock: str(p.minStock, "5"),
     colorCode: p.colorCode ?? "", paintType: p.paintType ?? "", packageSize: p.packageSize ?? "",
     isActive: p.isActive == null ? true : !!p.isActive,
@@ -72,6 +72,8 @@ function buildPayload(f: any, skipEmpty = false) {
     netPurchasePrice: n(f.netPurchasePrice, 0),
     extraCost: n(f.extraCost, 0),
     trueCost: n(f.trueCost, 0),
+    // null (not undefined) so clearing it on edit really turns the price back to hand-typed.
+    saleDiscount: Number.isNaN(parseFloat(f.saleDiscount)) ? null : parseFloat(f.saleDiscount),
     sellingPrice: n(f.sellingPrice, 0),
     minSellingPrice: f.minSellingPrice ? parseFloat(f.minSellingPrice) : undefined,
     currentStock: n(f.currentStock, 0),
@@ -113,6 +115,14 @@ function ProductFormFields({
     return { netPurchasePrice: net.toFixed(2), trueCost: (net + extra).toFixed(2) };
   };
 
+  // Selling price = list price − selling discount (negative = addition). An empty
+  // discount or list price leaves the selling price as typed.
+  const calcSelling = (f: any) => {
+    const list = parseFloat(f.listPrice);
+    const disc = parseFloat(f.saleDiscount);
+    return list > 0 && !Number.isNaN(disc) ? { sellingPrice: (list * (1 - disc / 100)).toFixed(2) } : {};
+  };
+
   const updateForm = (key: string, val: any) => {
     setForm((prev: any) => {
       const updated = { ...prev, [key]: val };
@@ -127,7 +137,18 @@ function ProductFormFields({
           updated.supplierDiscount = String(next);
           Object.assign(updated, calcPrices(updated));
         }
+        // Same for the selling discount — never over a selling price typed by hand.
+        const nextSale = find(val)?.saleDiscount;
+        const oldBrandSale = find(prev.brandId)?.saleDiscount ?? null;
+        const handPrice = prev.saleDiscount === "" && parseFloat(prev.sellingPrice) > 0;
+        if (nextSale != null && !handPrice && (prev.saleDiscount === "" || parseFloat(prev.saleDiscount) === oldBrandSale)) {
+          updated.saleDiscount = String(nextSale);
+          Object.assign(updated, calcSelling(updated));
+        }
       }
+      if (["listPrice", "saleDiscount"].includes(key)) Object.assign(updated, calcSelling(updated));
+      // A price typed by hand no longer follows the discount.
+      if (key === "sellingPrice") updated.saleDiscount = "";
       if (["listPrice", "supplierDiscount", "extraCost"].includes(key)) Object.assign(updated, calcPrices(updated));
       return updated;
     });
@@ -265,11 +286,12 @@ function ProductFormFields({
       <div className="space-y-4 lg:border-r lg:pr-10">
         <p className="text-sm font-semibold text-muted-foreground">حسبة الأسعار</p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="space-y-1"><Label>السعر القائمة{perUnitHint}</Label><Input type="number" value={form.listPrice} onChange={e => updateForm("listPrice", e.target.value)} /></div>
-          <div className="space-y-1"><Label>خصم المورد %</Label><Input type="number" title="قيمة سالبة تعني إضافة على السعر" value={form.supplierDiscount} onChange={e => updateForm("supplierDiscount", e.target.value)} /></div>
+          <div className="space-y-1"><Label>سعر الليستة{perUnitHint}</Label><Input type="number" value={form.listPrice} onChange={e => updateForm("listPrice", e.target.value)} /></div>
+          <div className="space-y-1"><Label>الخصم التجاري %</Label><Input type="number" title="قيمة سالبة تعني إضافة على السعر" value={form.supplierDiscount} onChange={e => updateForm("supplierDiscount", e.target.value)} /></div>
           <div className="space-y-1"><Label>صافي شراء{perUnitHint}</Label><Input type="number" value={form.netPurchasePrice} readOnly className="bg-muted" /></div>
           <div className="space-y-1"><Label>تكاليف إضافية{perUnitHint}</Label><Input type="number" value={form.extraCost} onChange={e => updateForm("extraCost", e.target.value)} /></div>
           <div className="space-y-1"><Label>التكلفة الحقيقية{perUnitHint}</Label><Input type="number" value={form.trueCost} readOnly className="bg-muted" /></div>
+          <div className="space-y-1"><Label>خصم البيع %</Label><Input type="number" title="بيتخصم من سعر الليستة ويطلع سعر البيع — قيمة سالبة تعني إضافة. فاضي يعني سعر البيع مكتوب بالإيد" value={form.saleDiscount} onChange={e => updateForm("saleDiscount", e.target.value)} /></div>
           <div className="space-y-1"><Label>سعر البيع *{perUnitHint}</Label><Input type="number" value={form.sellingPrice} onChange={e => updateForm("sellingPrice", e.target.value)} /></div>
           <div className="space-y-1"><Label>أقل سعر بيع{perUnitHint}</Label><Input type="number" value={form.minSellingPrice} onChange={e => updateForm("minSellingPrice", e.target.value)} /></div>
           <div className="space-y-1"><Label>{form.soldByWeight ? "الكمية" : "العدد"}{perUnitHint}</Label>

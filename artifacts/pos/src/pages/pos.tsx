@@ -42,6 +42,8 @@ interface CartItem {
   sku: string;
   sellingPrice: number;
   minSellingPrice: number;
+  /** The product's own selling price, shown when the cashier sells at another one. */
+  basePrice?: number;
   soldByWeight: number;
   quantity: number;
   discount: number;
@@ -191,6 +193,7 @@ export default function POSPage() {
         sku: product.sku,
         sellingPrice: product.sellingPrice,
         minSellingPrice: product.minSellingPrice || 0,
+        basePrice: product.sellingPrice,
         soldByWeight: product.soldByWeight ? 1 : 0,
         quantity: 1,
         discount: 0,
@@ -248,6 +251,16 @@ export default function POSPage() {
     setCart(prev => prev.map((item, i) => (
       i !== idx ? item : withQuantity({ ...item, discountPercent: Math.min(percent, 100) }, item.quantity)
     )));
+  };
+
+  // Sell at any unit price. The line keeps its discount %; an amount that was typed
+  // over a zero price (see withQuantity) is dropped, the new price replaces it.
+  const updateUnitPrice = (idx: number, raw: number) => {
+    setCart(prev => prev.map((item, i) => {
+      if (i !== idx) return item;
+      const discountPercent = item.sellingPrice > 0 ? linePercent(item) : item.discountPercent ?? 0;
+      return withQuantity({ ...item, sellingPrice: r2(Math.max(0, raw)), discount: 0, discountPercent }, item.quantity);
+    }));
   };
 
   // Editing the line total directly back-computes the discount (negative = surcharge).
@@ -688,7 +701,21 @@ export default function POSPage() {
                           </Button>
                         </div>
                       </td>
-                      <td className="p-3 text-center text-sm" data-label="سعر الوحدة">{formatCurrency(item.sellingPrice)}</td>
+                      <td className="p-3 text-center text-sm" data-label="سعر الوحدة">
+                        <NumericInput
+                          className="h-7 text-sm text-center"
+                          value={item.sellingPrice}
+                          inputMode="decimal"
+                          aria-label={`سعر ${item.productName}`}
+                          onFocus={e => e.currentTarget.select()}
+                          onValue={n => updateUnitPrice(idx, n)}
+                          placeholder="0"
+                          title="سعر البيع للوحدة — تقدر تعدّله للفاتورة دي بس"
+                        />
+                        {item.basePrice !== undefined && item.basePrice > 0 && item.basePrice !== item.sellingPrice && (
+                          <span className="whitespace-nowrap text-[11px] text-muted-foreground">سعر البيع: {item.basePrice.toFixed(2)}</span>
+                        )}
+                      </td>
                       <td className="p-3" data-label="خصم / إضافة %">
                         <div className="flex items-center gap-1">
                         <NumericInput
@@ -700,7 +727,7 @@ export default function POSPage() {
                           placeholder={item.sellingPrice > 0 ? "0" : "—"}
                           title={item.sellingPrice > 0
                             ? "نسبة خصم % — قيمة سالبة تعني إضافة على السعر"
-                            : "الصنف ده من غير سعر — اكتب المبلغ في خانة الإجمالي"}
+                            : "الصنف ده من غير سعر — اكتب السعر في خانة السعر"}
                         />
                         <span className="text-xs text-muted-foreground">%</span>
                         </div>

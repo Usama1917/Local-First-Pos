@@ -257,6 +257,7 @@ export const GetLowStockProductsResponseItem = zod.object({
   "unitName": zod.string().nullish(),
   "listPrice": zod.number().optional(),
   "supplierDiscount": zod.number().optional(),
+  "saleDiscount": zod.number().nullish().describe('Selling discount % off the list price; null = selling price typed by hand'),
   "netPurchasePrice": zod.number().optional(),
   "extraCost": zod.number().optional(),
   "trueCost": zod.number().optional(),
@@ -342,7 +343,8 @@ export const ListBrandsResponseItem = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "nameEn": zod.string().nullish(),
-  "discount": zod.number().nullish().describe('Brand-wide supplier discount %'),
+  "discount": zod.number().nullish().describe('Brand-wide trade (supplier) discount %; negative = addition'),
+  "saleDiscount": zod.number().nullish().describe('Brand-wide selling discount % off the list price; negative = addition'),
   "productCount": zod.number().optional(),
   "createdAt": zod.string().optional()
 })
@@ -355,7 +357,8 @@ export const ListBrandsResponse = zod.array(ListBrandsResponseItem)
 export const CreateBrandBody = zod.object({
   "name": zod.string(),
   "nameEn": zod.string().optional(),
-  "discount": zod.number().nullish()
+  "discount": zod.number().nullish(),
+  "saleDiscount": zod.number().nullish()
 })
 
 
@@ -366,14 +369,16 @@ export const UpdateBrandParams = zod.object({
 export const UpdateBrandBody = zod.object({
   "name": zod.string().optional(),
   "nameEn": zod.string().optional(),
-  "discount": zod.number().nullish()
+  "discount": zod.number().nullish(),
+  "saleDiscount": zod.number().nullish()
 })
 
 export const UpdateBrandResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "nameEn": zod.string().nullish(),
-  "discount": zod.number().nullish().describe('Brand-wide supplier discount %'),
+  "discount": zod.number().nullish().describe('Brand-wide trade (supplier) discount %; negative = addition'),
+  "saleDiscount": zod.number().nullish().describe('Brand-wide selling discount % off the list price; negative = addition'),
   "productCount": zod.number().optional(),
   "createdAt": zod.string().optional()
 })
@@ -392,14 +397,16 @@ export const ApplyBrandDiscountParams = zod.object({
 })
 
 export const ApplyBrandDiscountBody = zod.object({
-  "discount": zod.number(),
+  "discount": zod.number().optional(),
+  "saleDiscount": zod.number().optional(),
   "dryRun": zod.boolean().optional(),
   "productIds": zod.array(zod.number()).optional()
-})
+}).describe('Send only what should change; an omitted discount leaves cost (or selling price) untouched')
 
 export const ApplyBrandDiscountResponse = zod.object({
   "brandId": zod.number(),
-  "discount": zod.number(),
+  "discount": zod.number().nullish(),
+  "saleDiscount": zod.number().nullish(),
   "dryRun": zod.boolean(),
   "updated": zod.number(),
   "skippedCount": zod.number(),
@@ -415,6 +422,9 @@ export const ApplyBrandDiscountResponse = zod.object({
   "oldCost": zod.number(),
   "newCost": zod.number(),
   "newNetPurchasePrice": zod.number(),
+  "oldSaleDiscount": zod.number().nullish(),
+  "newSaleDiscount": zod.number().nullish(),
+  "newSellingPrice": zod.number(),
   "oldMargin": zod.number(),
   "newMargin": zod.number(),
   "skipped": zod.boolean(),
@@ -495,6 +505,7 @@ export const ListProductsResponse = zod.object({
   "unitName": zod.string().nullish(),
   "listPrice": zod.number().optional(),
   "supplierDiscount": zod.number().optional(),
+  "saleDiscount": zod.number().nullish().describe('Selling discount % off the list price; null = selling price typed by hand'),
   "netPurchasePrice": zod.number().optional(),
   "extraCost": zod.number().optional(),
   "trueCost": zod.number().optional(),
@@ -530,6 +541,7 @@ export const CreateProductBody = zod.object({
   "unitId": zod.number().optional(),
   "listPrice": zod.number().optional(),
   "supplierDiscount": zod.number().optional(),
+  "saleDiscount": zod.number().nullish().describe('Selling discount % off the list price; null = selling price typed by hand'),
   "netPurchasePrice": zod.number().optional(),
   "extraCost": zod.number().optional(),
   "trueCost": zod.number().optional(),
@@ -571,6 +583,7 @@ export const SearchProductsResponseItem = zod.object({
   "unitName": zod.string().nullish(),
   "listPrice": zod.number().optional(),
   "supplierDiscount": zod.number().optional(),
+  "saleDiscount": zod.number().nullish().describe('Selling discount % off the list price; null = selling price typed by hand'),
   "netPurchasePrice": zod.number().optional(),
   "extraCost": zod.number().optional(),
   "trueCost": zod.number().optional(),
@@ -619,6 +632,7 @@ export const GetProductResponse = zod.object({
   "unitName": zod.string().nullish(),
   "listPrice": zod.number().optional(),
   "supplierDiscount": zod.number().optional(),
+  "saleDiscount": zod.number().nullish().describe('Selling discount % off the list price; null = selling price typed by hand'),
   "netPurchasePrice": zod.number().optional(),
   "extraCost": zod.number().optional(),
   "trueCost": zod.number().optional(),
@@ -653,6 +667,7 @@ export const UpdateProductBody = zod.object({
   "unitId": zod.number().optional(),
   "listPrice": zod.number().optional(),
   "supplierDiscount": zod.number().optional(),
+  "saleDiscount": zod.number().nullish().describe('Selling discount % off the list price; null = selling price typed by hand'),
   "netPurchasePrice": zod.number().optional(),
   "extraCost": zod.number().optional(),
   "trueCost": zod.number().optional(),
@@ -684,6 +699,7 @@ export const UpdateProductResponse = zod.object({
   "unitName": zod.string().nullish(),
   "listPrice": zod.number().optional(),
   "supplierDiscount": zod.number().optional(),
+  "saleDiscount": zod.number().nullish().describe('Selling discount % off the list price; null = selling price typed by hand'),
   "netPurchasePrice": zod.number().optional(),
   "extraCost": zod.number().optional(),
   "trueCost": zod.number().optional(),

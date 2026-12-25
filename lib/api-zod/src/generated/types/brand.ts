@@ -12,10 +12,15 @@ export interface Brand {
   /** @nullable */
   nameEn?: string | null;
   /**
-     * Brand-wide supplier discount %
+     * Brand-wide trade (supplier) discount %; negative = addition
      * @nullable
      */
   discount?: number | null;
+  /**
+     * Brand-wide selling discount % off the list price; negative = addition
+     * @nullable
+     */
+  saleDiscount?: number | null;
   productCount?: number;
   createdAt?: string;
 }

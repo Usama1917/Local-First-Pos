@@ -17,6 +17,11 @@ export interface ProductInput {
   unitId?: number;
   listPrice?: number;
   supplierDiscount?: number;
+  /**
+     * Selling discount % off the list price; null = selling price typed by hand
+     * @nullable
+     */
+  saleDiscount?: number | null;
   netPurchasePrice?: number;
   extraCost?: number;
   trueCost?: number;

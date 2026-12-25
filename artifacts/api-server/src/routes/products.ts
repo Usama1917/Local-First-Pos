@@ -70,7 +70,7 @@ router.post("/products", (req, res) => {
   const {
     nameAr, nameEn, sku, barcode, categoryId, brandId, supplierId, unitId,
     listPrice = 0, supplierDiscount = 0, netPurchasePrice = 0, extraCost = 0,
-    trueCost = 0, sellingPrice = 0, minSellingPrice, currentStock = 0, minStock = 5,
+    trueCost = 0, sellingPrice = 0, saleDiscount, minSellingPrice, currentStock = 0, minStock = 5,
     location, notes, colorCode, paintType, packageSize, soldByWeight = false, isActive = true,
   } = req.body;
 
@@ -82,15 +82,15 @@ router.post("/products", (req, res) => {
       INSERT INTO products
       (nameAr, nameEn, sku, barcode, categoryId, brandId, supplierId, unitId, listPrice, supplierDiscount,
        netPurchasePrice, extraCost, trueCost, sellingPrice, minSellingPrice, currentStock, minStock,
-       location, notes, colorCode, paintType, packageSize, soldByWeight, isActive)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+       location, notes, colorCode, paintType, packageSize, soldByWeight, isActive, saleDiscount)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     `).run(
       nameAr, nameEn || null, sku, barcode || null,
       categoryId || null, brandId || null, supplierId || null, unitId || null,
       listPrice, supplierDiscount, netPurchasePrice, extraCost, trueCost,
       sellingPrice, minSellingPrice || null, currentStock, minStock,
       location || null, notes || null, colorCode || null, paintType || null, packageSize || null,
-      soldByWeight ? 1 : 0, isActive ? 1 : 0,
+      soldByWeight ? 1 : 0, isActive ? 1 : 0, saleDiscount ?? null,
     );
   } catch (e: any) {
     const msg = uniqueErrorMessage(e);
@@ -120,7 +120,7 @@ router.patch("/products/:id", (req, res) => {
   const {
     nameAr, nameEn, sku, barcode, categoryId, brandId, supplierId, unitId,
     listPrice, supplierDiscount, netPurchasePrice, extraCost, trueCost,
-    sellingPrice, minSellingPrice, minStock, location, notes,
+    sellingPrice, saleDiscount, minSellingPrice, minStock, location, notes,
     colorCode, paintType, packageSize, soldByWeight, isActive,
   } = req.body;
 
@@ -145,7 +145,7 @@ router.patch("/products/:id", (req, res) => {
       minSellingPrice = COALESCE(?, minSellingPrice), minStock = COALESCE(?, minStock),
       location = ?, notes = ?,
       colorCode = ?, paintType = ?, packageSize = ?,
-      soldByWeight = COALESCE(?, soldByWeight), isActive = COALESCE(?, isActive), updatedAt = datetime('now')
+      soldByWeight = COALESCE(?, soldByWeight), isActive = COALESCE(?, isActive), saleDiscount = ?, updatedAt = datetime('now')
       WHERE id = ?
     `).run(
       nameAr || null, clearable("nameEn", nameEn), sku || null, barcodeVal,
@@ -156,6 +156,7 @@ router.patch("/products/:id", (req, res) => {
       clearable("paintType", paintType), clearable("packageSize", packageSize),
       soldByWeight !== undefined ? (soldByWeight ? 1 : 0) : null,
       isActive !== undefined ? (isActive ? 1 : 0) : null,
+      has("saleDiscount") ? (saleDiscount ?? null) : existing.saleDiscount,
       id,
     );
   } catch (e: any) {

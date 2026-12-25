@@ -6,8 +6,12 @@
  * OpenAPI spec version: 0.1.0
  */
 
+/**
+ * Send only what should change; an omitted discount leaves cost (or selling price) untouched
+ */
 export interface BrandDiscountInput {
-  discount: number;
+  discount?: number;
+  saleDiscount?: number;
   dryRun?: boolean;
   productIds?: number[];
 }

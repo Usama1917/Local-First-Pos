@@ -9,7 +9,10 @@ import type { BrandDiscountItem } from './brandDiscountItem';
 
 export interface BrandDiscountResult {
   brandId: number;
-  discount: number;
+  /** @nullable */
+  discount?: number | null;
+  /** @nullable */
+  saleDiscount?: number | null;
   dryRun: boolean;
   updated: number;
   skippedCount: number;
