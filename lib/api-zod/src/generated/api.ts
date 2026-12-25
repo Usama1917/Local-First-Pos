@@ -2862,6 +2862,69 @@ export const UpdateSettingsResponse = zod.object({
 
 
 /**
+ * @summary Get encrypted off-site backup status (admin only, no secrets)
+ */
+export const GetCloudBackupStatusResponse = zod.object({
+  "configured": zod.boolean(),
+  "hosted": zod.boolean(),
+  "intervalHours": zod.number(),
+  "scheduler": zod.enum(['server', 'windows-task', 'manual']),
+  "nextBackupAt": zod.string().nullable().describe('Approximate due time; server checks every five minutes'),
+  "overdue": zod.boolean(),
+  "lastAttemptAt": zod.string().nullable(),
+  "lastVerifiedAt": zod.string().nullable().describe('Latest snapshot uploaded or unchanged snapshot confirmed to exist on GitHub'),
+  "lastSizeBytes": zod.number().nullable(),
+  "repoSizeKiB": zod.number().nullable().describe('Approximate repository size reported by GitHub'),
+  "repo": zod.string().nullable(),
+  "branch": zod.string(),
+  "suggestedRepo": zod.string().nullable(),
+  "lastUploadAt": zod.string().nullable(),
+  "lastRemotePath": zod.string().nullable(),
+  "lastError": zod.string().nullable(),
+  "lastErrorAt": zod.string().nullable()
+})
+
+
+/**
+ * @summary Persist private GitHub backup configuration (admin only)
+ */
+export const ConfigureCloudBackupBody = zod.object({
+  "repo": zod.string().optional().describe('Private repository in owner\/name form'),
+  "token": zod.string().optional(),
+  "password": zod.string().optional(),
+  "intervalHours": zod.union([zod.literal(1),zod.literal(6),zod.literal(12),zod.literal(24)]).optional().describe('Hosted schedule; Windows keeps its daily task')
+}).describe('Empty or omitted credentials keep existing values. Credentials are never returned.')
+
+export const ConfigureCloudBackupResponse = zod.object({
+  "success": zod.boolean()
+})
+
+
+/**
+ * @summary Upload and verify an encrypted snapshot now (admin only)
+ */
+export const RunCloudBackupResponse = zod.object({
+  "configured": zod.boolean(),
+  "hosted": zod.boolean(),
+  "intervalHours": zod.number(),
+  "scheduler": zod.enum(['server', 'windows-task', 'manual']),
+  "nextBackupAt": zod.string().nullable().describe('Approximate due time; server checks every five minutes'),
+  "overdue": zod.boolean(),
+  "lastAttemptAt": zod.string().nullable(),
+  "lastVerifiedAt": zod.string().nullable().describe('Latest snapshot uploaded or unchanged snapshot confirmed to exist on GitHub'),
+  "lastSizeBytes": zod.number().nullable(),
+  "repoSizeKiB": zod.number().nullable().describe('Approximate repository size reported by GitHub'),
+  "repo": zod.string().nullable(),
+  "branch": zod.string(),
+  "suggestedRepo": zod.string().nullable(),
+  "lastUploadAt": zod.string().nullable(),
+  "lastRemotePath": zod.string().nullable(),
+  "lastError": zod.string().nullable(),
+  "lastErrorAt": zod.string().nullable()
+})
+
+
+/**
  * @summary Create a database backup
  */
 export const CreateBackupResponse = zod.object({

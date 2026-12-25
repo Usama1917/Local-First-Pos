@@ -5,12 +5,14 @@
 //
 //   node scripts\cloud-backup.mjs              رفع نسخة (بيتخطّى لو مفيش تغيير من آخر رفعة)
 //   node scripts\cloud-backup.mjs --force      رفع نسخة حتى لو مفيش تغيير
+//   node scripts\cloud-backup.mjs --scheduled  فحص موعد النسخ المحفوظ (يستدعيه سيرفر Railway كل ٥ دقائق)
 //   node scripts\cloud-backup.mjs setup        الإعداد لأول مرة (الريبو + التوكن + كلمة سر التشفير + المهمة اليومية)
 //   node scripts\cloud-backup.mjs configure    نفس الإعداد بس من JSON على stdin (بيستخدمه البرنامج)
 //   node scripts\cloud-backup.mjs status       حالة النسخ كـ JSON (من غير التوكن/كلمة السر)
 //   node scripts\cloud-backup.mjs restore <file.enc> [out.db]   فك تشفير نسخة نزلتها من GitHub
 //
-// الإعدادات (التوكن + كلمة السر) في cloud-backup.json جنب المشروع — في .gitignore، ما يترفعش أبداً.
+// الإعدادات محليًا في cloud-backup.json؛ على Railway في /data/config/cloud-backup.json الدائم.
+// لا تُرفع الإعدادات أو التوكن أو كلمة التشفير إلى GitHub.
 // السجل: logs\cloud-backup.log. (الرسائل بالإنجليزي عشان تظهر سليمة في الـ cmd العادي.)
 import { DatabaseSync } from "node:sqlite";
 import crypto from "node:crypto";
@@ -32,6 +34,8 @@ const logFile = path.join(hosted && process.env.POS_DATA_DIR ? process.env.POS_D
 const BRANCH = "db-backups";
 const TASK_NAME = "POS Cloud Backup";
 const TASK_TIME = "13:00";
+const INTERVALS = [1, 6, 12, 24];
+const lockFile = path.join(configDir, "cloud-backup.lock");
 
 // File format: MAGIC | salt(16) | iv(12) | tag(16) | AES-256-GCM(gzip(sqlite db))
 const MAGIC = Buffer.from("POSBAK01");
@@ -63,14 +67,48 @@ function log(msg) {
 function readConfig() {
   try {
     return JSON.parse(fs.readFileSync(configFile, "utf8"));
-  } catch {
+  } catch (error) {
+    if (error.code !== "ENOENT") throw new Error("Cannot read cloud backup settings; restore the configuration file.");
     return null;
   }
 }
 
 function writeConfig(cfg) {
   fs.mkdirSync(configDir, { recursive: true });
-  fs.writeFileSync(configFile, JSON.stringify(cfg, null, 2), { encoding: "utf8", mode: 0o600 });
+  const temp = `${configFile}.${crypto.randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(temp, JSON.stringify(cfg, null, 2), { encoding: "utf8", mode: 0o600, flag: "wx" });
+    fs.renameSync(temp, configFile);
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
+}
+
+// A dedicated SQLite lock serializes CLI/API/timer jobs without locking shop
+// data. The OS releases it on crash/timeout; no persisted PID can block a redeploy.
+async function exclusive(action) {
+  fs.mkdirSync(configDir, { recursive: true });
+  const guard = new DatabaseSync(lockFile);
+  try {
+    try { guard.exec("PRAGMA busy_timeout = 0; BEGIN IMMEDIATE"); }
+    catch (error) {
+      if (/locked|busy/i.test(error.message)) throw new Error("Backup is already running; try again shortly.");
+      throw error;
+    }
+    return await action();
+  } finally { guard.close(); }
+}
+
+function intervalHours(cfg) {
+  return hosted ? (INTERVALS.includes(cfg.intervalHours) ? cfg.intervalHours : 6) : 24;
+}
+
+export function backupDue(cfg, now = Date.now()) {
+  if (!cfg?.repo || !cfg?.token || !cfg?.password) return false;
+  // Retry failures on the scheduler's next check, not on every incoming request.
+  if (cfg.lastError) return true;
+  const last = Date.parse(cfg.lastVerifiedAt || "");
+  return !Number.isFinite(last) || now >= last + intervalHours(cfg) * 3_600_000;
 }
 
 function deriveKey(password, salt) {
@@ -102,17 +140,21 @@ export function decrypt(blob, password) {
 
 /** Consistent snapshot of the live DB (safe while the server is running — WAL mode). */
 export function snapshotDb(dbPath) {
-  const tmp = path.join(os.tmpdir(), `pos-cloud-${process.pid}-${Date.now()}.db`);
-  const db = new DatabaseSync(dbPath, { readOnly: true });
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "pos-cloud-"));
+  const tmp = path.join(tempDir, "snapshot.db");
+  let db;
   try {
+    db = new DatabaseSync(dbPath, { readOnly: true });
+    db.exec("PRAGMA busy_timeout = 10000");
     db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
-  } finally {
-    db.close();
-  }
-  try {
+    const copy = new DatabaseSync(tmp, { readOnly: true });
+    try {
+      if (copy.prepare("PRAGMA quick_check").get().quick_check !== "ok") throw new Error("Database snapshot integrity check failed.");
+    } finally { copy.close(); }
     return fs.readFileSync(tmp);
   } finally {
-    fs.rmSync(tmp, { force: true });
+    db?.close();
+    fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }
 
@@ -151,6 +193,7 @@ async function github(cfg, method, urlPath, body, { allow404 = false } = {}) {
 async function assertPrivateRepo(cfg) {
   const repo = await github(cfg, "GET", `/repos/${cfg.repo}`);
   if (repo?.private !== true) throw new Error(`Repo ${cfg.repo} is NOT private. Refusing to upload the database.`);
+  return repo;
 }
 
 /** Backups live on their own orphan branch — never mixed with the code on main. */
@@ -173,37 +216,52 @@ function stamp(d = new Date()) {
   };
 }
 
-async function runBackup({ force = false } = {}) {
+async function runBackup({ force = false, scheduled = false } = {}) {
   const cfg = readConfig();
   if (!cfg?.repo || !cfg?.token || !cfg?.password) {
+    if (force) throw new Error("Cloud backup is not configured.");
     log("Cloud backup is not set up (no cloud-backup.json) — skipped. Run 'Setup Cloud Backup.bat'.");
     return;
   }
+  if (scheduled && !backupDue(cfg)) return;
+  writeConfig({ ...cfg, lastAttemptAt: new Date().toISOString() });
   const dbPath = path.join(resolveDataDir(), "store.db");
   if (!fs.existsSync(dbPath)) throw new Error(`Database not found: ${dbPath}`);
 
   const snapshot = snapshotDb(dbPath);
   const hash = crypto.createHash("sha256").update(snapshot).digest("hex");
-  if (!force && hash === cfg.lastHash) {
-    log("No changes since the last upload — skipped.");
-    return;
+  const repo = await assertPrivateRepo(cfg);
+  if (!force && hash === cfg.lastHash && cfg.lastRemotePath && cfg.lastBlobSha) {
+    const remote = await github(cfg, "GET", `/repos/${cfg.repo}/contents/${cfg.lastRemotePath}?ref=${BRANCH}`, null, { allow404: true });
+    if (remote?.sha === cfg.lastBlobSha) {
+      writeConfig({ ...readConfig(), lastVerifiedAt: new Date().toISOString(), lastError: null, lastErrorAt: null, repoSizeKiB: repo.size });
+      log("No changes; existing GitHub snapshot verified.");
+      return;
+    }
   }
 
   const blob = encrypt(zlib.gzipSync(snapshot, { level: 9 }), cfg.password);
   if (blob.length > 90 * 1024 * 1024) throw new Error(`Backup too large for GitHub (${blob.length} bytes).`);
 
-  await assertPrivateRepo(cfg);
   await ensureBranch(cfg);
   const { dir, name } = stamp();
-  const remotePath = `backups/${dir}/store-${name}.db.gz.enc`;
+  const remotePath = `backups/${dir}/store-${name}-${crypto.randomBytes(4).toString("hex")}.db.gz.enc`;
+  const expectedSha = crypto.createHash("sha1").update(`blob ${blob.length}\0`).update(blob).digest("hex");
   let lastErr;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      await github(cfg, "PUT", `/repos/${cfg.repo}/contents/${remotePath}`, {
-        message: `backup ${name} (${os.hostname()})`,
-        content: blob.toString("base64"),
-        branch: BRANCH,
-      });
+      // A PUT can succeed even if its response is lost. Check before retrying;
+      // never overwrite an existing backup or turn that success into a conflict.
+      const existing = await github(cfg, "GET", `/repos/${cfg.repo}/contents/${remotePath}?ref=${BRANCH}`, null, { allow404: true });
+      if (!existing) {
+        await github(cfg, "PUT", `/repos/${cfg.repo}/contents/${remotePath}`, {
+          message: `backup ${name} (${os.hostname()})`,
+          content: blob.toString("base64"),
+          branch: BRANCH,
+        });
+      }
+      const saved = await github(cfg, "GET", `/repos/${cfg.repo}/contents/${remotePath}?ref=${BRANCH}`);
+      if (saved?.sha !== expectedSha) throw new Error("Backup verification failed: remote file does not match.");
       lastErr = null;
       break;
     } catch (e) {
@@ -214,7 +272,10 @@ async function runBackup({ force = false } = {}) {
   }
   if (lastErr) throw lastErr;
 
-  writeConfig({ ...readConfig(), lastHash: hash, lastUploadAt: new Date().toISOString(), lastRemotePath: remotePath, lastError: null });
+  const now = new Date().toISOString();
+  writeConfig({ ...readConfig(), lastHash: hash, lastUploadAt: now, lastVerifiedAt: now,
+    lastRemotePath: remotePath, lastBlobSha: expectedSha, lastSizeBytes: blob.length,
+    repoSizeKiB: repo.size, lastError: null, lastErrorAt: null });
   log(`Uploaded ${remotePath} (${(blob.length / 1024).toFixed(0)} KB, db ${(snapshot.length / 1024).toFixed(0)} KB).`);
 }
 
@@ -234,7 +295,7 @@ function makePrompt() {
       process.stdout.write(q);
       muted = true;
       try {
-        return (await rl.question("")).trim();
+        return await rl.question("");
       } finally {
         muted = false;
       }
@@ -271,7 +332,7 @@ function registerDailyTask() {
 }
 
 /** Validate + save {repo, token, password}; empty token/password keep the current ones. */
-async function saveSettings({ repo, token, password }) {
+async function saveSettings({ repo, token, password, intervalHours: interval }) {
   const old = readConfig() || {};
   repo = String(repo || old.repo || "").trim()
     .replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/$/, "");
@@ -280,9 +341,14 @@ async function saveSettings({ repo, token, password }) {
   if (!token) throw new Error("Token is required.");
   password = String(password || "") || old.password;
   if (!password || password.length < 8) throw new Error("Password must be at least 8 characters.");
-  const cfg = { ...old, repo, token, password };
+  if (interval !== undefined && !INTERVALS.includes(interval)) throw new Error("Backup interval must be 1, 6, 12 or 24 hours.");
+  const cfg = { ...old, repo, token, password, intervalHours: interval ?? intervalHours(old) };
   await assertPrivateRepo(cfg);
-  if (password !== old.password || repo !== old.repo) delete cfg.lastHash; // new key/target → upload a fresh copy
+  if (password !== old.password || repo !== old.repo) {
+    for (const key of ["lastHash", "lastUploadAt", "lastRemotePath", "lastBlobSha", "lastSizeBytes", "repoSizeKiB"]) delete cfg[key];
+  }
+  // Configuration validation is not proof of a working backup. Trigger a check.
+  delete cfg.lastVerifiedAt;
   writeConfig(cfg);
 }
 
@@ -297,8 +363,20 @@ function suggestedRepo() {
 
 function status() {
   const cfg = readConfig() || {};
+  const configured = Boolean(cfg.repo && cfg.token && cfg.password);
+  const last = Date.parse(cfg.lastVerifiedAt || "");
   return {
-    configured: Boolean(cfg.repo && cfg.token && cfg.password),
+    configured,
+    hosted,
+    intervalHours: intervalHours(cfg),
+    scheduler: hosted ? "server" : process.platform === "win32" ? "windows-task" : "manual",
+    nextBackupAt: configured && hosted && Number.isFinite(last)
+      ? new Date(last + intervalHours(cfg) * 3_600_000).toISOString() : null,
+    overdue: configured && hosted && (!Number.isFinite(last) || Date.now() > last + (intervalHours(cfg) * 60 + 10) * 60_000),
+    lastAttemptAt: cfg.lastAttemptAt || null,
+    lastVerifiedAt: cfg.lastVerifiedAt || null,
+    lastSizeBytes: cfg.lastSizeBytes || null,
+    repoSizeKiB: cfg.repoSizeKiB ?? null,
     repo: cfg.repo || null,
     branch: BRANCH,
     suggestedRepo: suggestedRepo(),
@@ -361,29 +439,35 @@ async function restore(input, output) {
     p.close();
   }
   const db = zlib.gunzipSync(decrypt(fs.readFileSync(input), password));
-  fs.writeFileSync(out, db);
+  fs.writeFileSync(out, db, { flag: "wx", mode: 0o600 });
   console.log(`\nRestored → ${out}`);
-  console.log("To use it: stop the POS, then replace <data>\\store.db with this file (delete store.db-wal/-shm).");
+  console.log("Before using it: validate this copy, stop the POS, back up the existing database and its WAL/SHM files, then replace the database without reusing old WAL/SHM files.");
 }
 
-const [cmd, ...rest] = process.argv.slice(2);
-try {
-  if (cmd === "setup") await setup();
-  else if (cmd === "configure") {
-    await saveSettings(await readStdin());
-    registerDailyTask();
-  } else if (cmd === "status") process.stdout.write(JSON.stringify(status()));
-  else if (cmd === "restore") await restore(rest[0], rest[1]);
-  else {
-    try {
-      await runBackup({ force: cmd === "--force" });
-    } catch (e) {
-      // Remember the failure so Settings can show it (e.g. an expired token on the daily run).
-      if (readConfig()) writeConfig({ ...readConfig(), lastError: e.message, lastErrorAt: new Date().toISOString() });
-      throw e;
+async function main() {
+  const [cmd, ...rest] = process.argv.slice(2);
+  try {
+    if (cmd === "setup") await exclusive(setup);
+    else if (cmd === "configure") {
+      const input = await readStdin();
+      await exclusive(async () => { await saveSettings(input); registerDailyTask(); });
+    } else if (cmd === "status") process.stdout.write(JSON.stringify(status()));
+    else if (cmd === "restore") await restore(rest[0], rest[1]);
+    else {
+      await exclusive(async () => {
+        try {
+          await runBackup({ force: cmd === "--force", scheduled: cmd === "--scheduled" });
+        } catch (e) {
+          // Remember unattended failures without exposing credentials.
+          if (readConfig()) writeConfig({ ...readConfig(), lastError: e.message, lastErrorAt: new Date().toISOString() });
+          throw e;
+        }
+      });
     }
+  } catch (e) {
+    log(`[ERROR] ${e.message}`);
+    process.exitCode = 1;
   }
-} catch (e) {
-  log(`[ERROR] ${e.message}`);
-  process.exitCode = 1;
 }
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

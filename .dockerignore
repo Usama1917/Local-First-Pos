@@ -21,6 +21,9 @@
 !scripts/check-package-manager.cjs
 !tests/
 !tests/hosting.test.mjs
+!tests/cloud-backup.test.mjs
+!tests/fixtures/
+!tests/fixtures/cloud-backup-fetch.mjs
 **/node_modules
 **/dist
 **/*.tsbuildinfo
@@ -30,3 +33,6 @@
 **/*.log
 **/pos-config.json
 **/cloud-backup.json
+**/cloud-backup.json.*.tmp
+**/cloud-backup.lock*
+**/backup-recovery.local.txt

@@ -1765,6 +1765,51 @@ paths:
                 $ref: "#/components/schemas/Settings"
 
   # Backup
+  /backup/cloud/status:
+    get:
+      operationId: getCloudBackupStatus
+      tags: [backup]
+      summary: Get encrypted off-site backup status (admin only, no secrets)
+      responses:
+        "200":
+          description: Backup configuration and verification status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CloudBackupStatus"
+  /backup/cloud/config:
+    post:
+      operationId: configureCloudBackup
+      tags: [backup]
+      summary: Persist private GitHub backup configuration (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloudBackupConfig"
+      responses:
+        "200":
+          description: Configuration saved; upload separately to verify recovery protection
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success]
+                properties:
+                  success: { type: boolean }
+  /backup/cloud/run:
+    post:
+      operationId: runCloudBackup
+      tags: [backup]
+      summary: Upload and verify an encrypted snapshot now (admin only)
+      responses:
+        "200":
+          description: Uploaded snapshot verified on GitHub
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CloudBackupStatus"
   /backup/create:
     post:
       operationId: createBackup
@@ -3450,6 +3495,35 @@ components:
         invoiceTerms: { type: string }
 
     # Backup
+    CloudBackupConfig:
+      type: object
+      description: Empty or omitted credentials keep existing values. Credentials are never returned.
+      properties:
+        repo: { type: string, description: Private repository in owner/name form }
+        token: { type: string, writeOnly: true }
+        password: { type: string, writeOnly: true }
+        intervalHours: { type: integer, enum: [1, 6, 12, 24], description: Hosted schedule; Windows keeps its daily task }
+    CloudBackupStatus:
+      type: object
+      required: [configured, hosted, intervalHours, scheduler, nextBackupAt, overdue, lastAttemptAt, lastVerifiedAt, lastSizeBytes, repoSizeKiB, repo, branch, suggestedRepo, lastUploadAt, lastRemotePath, lastError, lastErrorAt]
+      properties:
+        configured: { type: boolean }
+        hosted: { type: boolean }
+        intervalHours: { type: integer }
+        scheduler: { type: string, enum: [server, windows-task, manual] }
+        nextBackupAt: { type: [string, "null"], description: Approximate due time; server checks every five minutes }
+        overdue: { type: boolean }
+        lastAttemptAt: { type: [string, "null"] }
+        lastVerifiedAt: { type: [string, "null"], description: Latest snapshot uploaded or unchanged snapshot confirmed to exist on GitHub }
+        lastSizeBytes: { type: [integer, "null"] }
+        repoSizeKiB: { type: [integer, "null"], description: Approximate repository size reported by GitHub }
+        repo: { type: [string, "null"] }
+        branch: { type: string }
+        suggestedRepo: { type: [string, "null"] }
+        lastUploadAt: { type: [string, "null"] }
+        lastRemotePath: { type: [string, "null"] }
+        lastError: { type: [string, "null"] }
+        lastErrorAt: { type: [string, "null"] }
     BackupInfo:
       type: object
       required: [filename, createdAt, size]

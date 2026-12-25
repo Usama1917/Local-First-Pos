@@ -1499,6 +1499,80 @@ export interface SettingsUpdate {
   invoiceTerms?: string;
 }
 
+/**
+ * Hosted schedule; Windows keeps its daily task
+ */
+export type CloudBackupConfigIntervalHours = typeof CloudBackupConfigIntervalHours[keyof typeof CloudBackupConfigIntervalHours];
+
+
+export const CloudBackupConfigIntervalHours = {
+  NUMBER_1: 1,
+  NUMBER_6: 6,
+  NUMBER_12: 12,
+  NUMBER_24: 24,
+} as const;
+
+/**
+ * Empty or omitted credentials keep existing values. Credentials are never returned.
+ */
+export interface CloudBackupConfig {
+  /** Private repository in owner/name form */
+  repo?: string;
+  token?: string;
+  password?: string;
+  /** Hosted schedule; Windows keeps its daily task */
+  intervalHours?: CloudBackupConfigIntervalHours;
+}
+
+export type CloudBackupStatusScheduler = typeof CloudBackupStatusScheduler[keyof typeof CloudBackupStatusScheduler];
+
+
+export const CloudBackupStatusScheduler = {
+  server: 'server',
+  'windows-task': 'windows-task',
+  manual: 'manual',
+} as const;
+
+export interface CloudBackupStatus {
+  configured: boolean;
+  hosted: boolean;
+  intervalHours: number;
+  scheduler: CloudBackupStatusScheduler;
+  /**
+     * Approximate due time; server checks every five minutes
+     * @nullable
+     */
+  nextBackupAt: string | null;
+  overdue: boolean;
+  /** @nullable */
+  lastAttemptAt: string | null;
+  /**
+     * Latest snapshot uploaded or unchanged snapshot confirmed to exist on GitHub
+     * @nullable
+     */
+  lastVerifiedAt: string | null;
+  /** @nullable */
+  lastSizeBytes: number | null;
+  /**
+     * Approximate repository size reported by GitHub
+     * @nullable
+     */
+  repoSizeKiB: number | null;
+  /** @nullable */
+  repo: string | null;
+  branch: string;
+  /** @nullable */
+  suggestedRepo: string | null;
+  /** @nullable */
+  lastUploadAt: string | null;
+  /** @nullable */
+  lastRemotePath: string | null;
+  /** @nullable */
+  lastError: string | null;
+  /** @nullable */
+  lastErrorAt: string | null;
+}
+
 export interface BackupInfo {
   filename: string;
   createdAt: string;
@@ -1944,6 +2018,10 @@ export type GetCraftsmanCommissionReportParams = {
 dateFrom?: string;
 dateTo?: string;
 craftsmanId?: number;
+};
+
+export type ConfigureCloudBackup200 = {
+  success: boolean;
 };
 
 export type ListExpensesParams = {

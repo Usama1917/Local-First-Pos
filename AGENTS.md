@@ -184,6 +184,20 @@ pnpm workspace (Node 24, TypeScript 5.9). Packages:
 
 ## 7. Session changelog (everything done so far)
 
+### Session 2026-10-24 — observable periodic GitHub backups
+- Hosted GitHub schedule defaults to 6 hours, selectable 1/6/12/24, polled every
+  5 minutes independently of the daily seven same-volume snapshots. Configuration
+  and verification state persist in `/data/config/cloud-backup.json` across deploys.
+- CLI `--scheduled` owns due checks. Atomic config replacement and a process lock
+  serialize configure/manual/timer jobs. Unchanged snapshots verify the remote blob;
+  missing files are re-uploaded, success requires matching GitHub blob SHA.
+- Settings shows last upload/verification, approximate due time, errors, overdue
+  and size warnings. Save triggers an initial upload. No automatic remote deletion.
+- `pnpm run test:backup` uses a loopback GitHub mock and temporary SQLite databases;
+  Docker also runs it. No live GitHub backup is configured by source deployment.
+- Follow `docs/GITHUB_BACKUP_AR.md`: dedicated private repo with README, fine-grained
+  Contents-write token, separately stored encryption password and recovery drill.
+
 ### Session 2026-10-22 — responsive mobile interface
 - RTL navigation drawer below 1024px; desktop sidebar retained. Responsive forms,
   wrapping tabs/toolbars, viewport-bounded scrollable dialogs and touch-sized controls.

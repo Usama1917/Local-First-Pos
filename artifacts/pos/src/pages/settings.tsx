@@ -5,6 +5,7 @@ import {
   useCreateBackup,
   useListBackups,
   getGetSettingsQueryKey,
+  type CloudBackupStatus,
 } from "@workspace/api-client-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,11 +48,6 @@ function postJson(url: string, body?: unknown) {
   });
 }
 
-type CloudStatus = {
-  configured: boolean; repo: string | null; branch: string; suggestedRepo: string | null;
-  lastUploadAt: string | null; lastRemotePath: string | null; lastError: string | null; lastErrorAt: string | null;
-};
-
 export default function SettingsPage() {
   const qc = useQueryClient();
   const { data: settings, isLoading } = useGetSettings({ query: { queryKey: getGetSettingsQueryKey() } });
@@ -59,9 +55,16 @@ export default function SettingsPage() {
   const createBackup = useCreateBackup();
   const { data: backups } = useListBackups();
   const { data: dbInfo } = useQuery({ queryKey: ["backup-info"], queryFn: () => apiFetch("/api/backup/info").then(r => r.json()) });
-  const { data: cloud } = useQuery<CloudStatus>({ queryKey: ["cloud-backup"], queryFn: () => apiFetch("/api/backup/cloud/status").then(r => r.json()) });
+  const { data: cloud, isError: cloudStatusError } = useQuery<CloudBackupStatus>({
+    queryKey: ["cloud-backup"], refetchInterval: 30_000,
+    queryFn: async () => {
+      const res = await apiFetch("/api/backup/cloud/status");
+      if (!res.ok) throw new Error("تعذّر قراءة حالة النسخ");
+      return res.json();
+    },
+  });
   const [cloudBusy, setCloudBusy] = useState(false);
-  const [cloudForm, setCloudForm] = useState({ repo: "", token: "", password: "", confirm: "" });
+  const [cloudForm, setCloudForm] = useState({ repo: "", token: "", password: "", confirm: "", intervalHours: 6 });
   const [showCloudForm, setShowCloudForm] = useState(false);
   const [newDataDir, setNewDataDir] = useState("");
   const [newArchiveDir, setNewArchiveDir] = useState("");
@@ -167,17 +170,27 @@ export default function SettingsPage() {
     const f = cloudForm;
     if (f.password && f.password !== f.confirm) { toast.error("كلمتين السر مش متطابقين"); return; }
     setCloudBusy(true);
+    let saved = false;
     try {
       const res = await postJson("/api/backup/cloud/config", {
         repo: f.repo.trim() || cloud?.repo || cloud?.suggestedRepo, token: f.token, password: f.password,
+        intervalHours: f.intervalHours,
       });
       const r = await res.json();
       if (!res.ok) throw new Error(r?.error);
-      toast.success("تم حفظ إعداد GitHub");
-      setCloudForm({ repo: "", token: "", password: "", confirm: "" });
+      saved = true;
+      toast.success("تم حفظ الإعداد — جاري رفع أول نسخة والتحقق منها");
+      setCloudForm({ repo: "", token: "", password: "", confirm: "", intervalHours: f.intervalHours });
       setShowCloudForm(false);
+      const upload = await postJson("/api/backup/cloud/run");
+      const result = await upload.json();
+      if (!upload.ok) {
+        toast.error(`الإعداد محفوظ، لكن رفع النسخة لم ينجح: ${result?.error || "حاول من زر الرفع"}`);
+      } else {
+        toast.success("تم رفع نسخة مشفّرة والتحقق من وجودها على GitHub");
+      }
     } catch (e: any) {
-      toast.error(`تعذّر الحفظ: ${e?.message || ""}`);
+      toast.error(`${saved ? "الإعداد محفوظ، لكن تعذّر تأكيد رفع النسخة" : "تعذّر الحفظ"}: ${e?.message || ""}`);
     } finally {
       setCloudBusy(false);
       qc.invalidateQueries({ queryKey: ["cloud-backup"] });
@@ -488,14 +501,24 @@ export default function SettingsPage() {
               <p className="text-sm text-muted-foreground">
                 بترفع نسخة <span className="font-medium">مشفّرة</span> من قاعدة البيانات على فرع
                 <span className="font-mono"> {cloud?.branch || "db-backups"} </span>
-                في ريبو GitHub. بتترفع لوحدها كل يوم، ومع "Stop POS.bat"، ومن الزرار ده.
+                في ريبو GitHub خاص. تشمل المنتجات والفواتير والحسابات، ولا تشمل ملفات PDF أو إعدادات النسخ.
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {cloud?.hosted
+                  ? `بعد الإعداد، السيرفر ينسخ تلقائيًا كل ${cloud.intervalHours} ساعة وهو شغال، حتى لو قفلت المتصفح. الإعدادات محفوظة على الـVolume وتستمر بعد كل Deploy.`
+                  : cloud?.scheduler === "windows-task"
+                    ? "على Windows تُسجّل مهمة يومية الساعة ١ ظهرًا عند حفظ الإعداد. الرفع متاح أيضًا من الزر ومع Stop POS.bat؛ يلزم تشغيل الجهاز واتصاله بالإنترنت."
+                    : "الرفع اليدوي متاح هنا. على هذا الجهاز لا توجد جدولة تلقائية مدمجة؛ الجدولة تعمل على Railway أو عبر مهمة Windows."}
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button onClick={uploadToGithub} disabled={cloudBusy || !cloud?.configured}>
                   <CloudUpload className="h-4 w-4 ml-2" />
                   {cloudBusy ? "جاري الرفع..." : "رفع نسخة على GitHub الآن"}
                 </Button>
-                <Button variant="outline" onClick={() => setShowCloudForm((v) => !v)}>
+                <Button variant="outline" disabled={cloudBusy} onClick={() => {
+                  if (!showCloudForm) setCloudForm({ repo: cloud?.repo || "", token: "", password: "", confirm: "", intervalHours: cloud?.intervalHours || 6 });
+                  setShowCloudForm((v) => !v);
+                }}>
                   {cloud?.configured ? "تعديل الإعداد" : "إعداد GitHub (مرة واحدة)"}
                 </Button>
               </div>
@@ -503,7 +526,13 @@ export default function SettingsPage() {
                 {cloud?.configured ? (
                   <>
                     <p>الريبو: <span className="font-mono">{cloud.repo}</span></p>
-                    <p>آخر رفعة: {cloud.lastUploadAt ? new Date(cloud.lastUploadAt).toLocaleString("ar-EG") : "لسه"}</p>
+                    <p>آخر رفع ناجح: {cloud.lastUploadAt ? new Date(cloud.lastUploadAt).toLocaleString("ar-EG") : "لم تُرفع نسخة بعد"}</p>
+                    <p>آخر تحقق ناجح: {cloud.lastVerifiedAt ? new Date(cloud.lastVerifiedAt).toLocaleString("ar-EG") : "لم يتم التحقق بعد"}</p>
+                    {cloud.lastAttemptAt && <p>آخر محاولة: {new Date(cloud.lastAttemptAt).toLocaleString("ar-EG")}</p>}
+                    {cloud.hosted && <p>الموعد التالي التقريبي: {cloud.lastError ? "إعادة محاولة خلال ٥ دقائق طالما السيرفر شغال" : cloud.nextBackupAt ? new Date(cloud.nextBackupAt).toLocaleString("ar-EG") : "خلال ٥ دقائق بعد الإعداد"}</p>}
+                    {!!cloud.lastSizeBytes && <p>حجم آخر نسخة مشفّرة: {(cloud.lastSizeBytes / 1024 / 1024).toFixed(2)} MB</p>}
+                    {cloud.overdue && <p className="text-amber-700">لا يوجد تحقق حديث من النسخة الخارجية؛ اضغط «رفع نسخة الآن» وراجع النتيجة.</p>}
+                    {(cloud.repoSizeKiB ?? 0) >= 512 * 1024 && <p className="text-amber-700">حجم المستودع تجاوز ٥١٢ ميجابايت. النسخ تتراكم؛ خطط لتخزين أكبر مع الاحتفاظ بالنسخ القديمة.</p>}
                   </>
                 ) : (
                   <p className="text-muted-foreground">لسه متعملش إعداد — اضغط "إعداد GitHub".</p>
@@ -514,36 +543,47 @@ export default function SettingsPage() {
                   </p>
                 )}
               </div>
+              {cloudStatusError && <p className="text-destructive text-sm">تعذّر قراءة حالة النسخ؛ لا يمكن تأكيد الحماية حاليًا. حدّث الصفحة أو راجع اتصالك.</p>}
+              <p className="text-xs text-muted-foreground">لو البيانات لم تتغيّر، نتحقق من النسخة الموجودة بدل رفع نسخة مكررة. GitHub مساحة احتياطية محدودة؛ النسخ القديمة لا تُحذف تلقائيًا.</p>
               {showCloudForm && (
                 <div className="space-y-3 rounded-md border p-3">
                   <ul className="text-xs text-muted-foreground list-disc pr-4 space-y-1">
-                    <li>لازم الريبو يكون <span className="font-medium">خاص (Private)</span> — النظام بيرفض يرفع على ريبو عام.</li>
-                    <li>التوكن: github.com/settings/personal-access-tokens/new ← نفس الريبو بس ← Contents: Read and write.</li>
+                    <li>أنشئ ريبو منفصلًا مثل pos-backups، واختر <span className="font-medium">Private</span> وفعّل Add a README. النظام يرفض الريبو العام.</li>
+                    <li><a className="underline" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">إنشاء توكن GitHub</a>: اختر Only select repositories ← ريبو النسخ فقط ← Contents: Read and write. احفظ تاريخ انتهاء التوكن لتجديده.</li>
                     <li>كلمة سر التشفير: <span className="font-medium">اكتبها في مكان آمن</span> — من غيرها النسخ مش هتتفتح أبداً.</li>
+                    <li>عند تغيير كلمة التشفير، احتفظ بالقديمة لفتح النسخ القديمة. التوكن وكلمة التشفير لا يظهران مجددًا في الشاشة.</li>
                   </ul>
                   <div className="space-y-1">
-                    <Label>الريبو (owner/name)</Label>
-                    <Input dir="ltr" placeholder={cloud?.repo || cloud?.suggestedRepo || "owner/name"} value={cloudForm.repo}
+                    <Label htmlFor="backup-repo">الريبو (owner/name)</Label>
+                    <Input id="backup-repo" dir="ltr" placeholder={cloud?.repo || cloud?.suggestedRepo || "owner/name"} value={cloudForm.repo}
                       onChange={(e) => setCloudForm({ ...cloudForm, repo: e.target.value })} />
                   </div>
+                  {cloud?.hosted && <div className="space-y-1">
+                    <Label>تكرار النسخ التلقائي</Label>
+                    <Select value={String(cloudForm.intervalHours)} onValueChange={(value) => setCloudForm({ ...cloudForm, intervalHours: Number(value) })}>
+                      <SelectTrigger aria-label="تكرار النسخ التلقائي"><SelectValue /></SelectTrigger>
+                      <SelectContent>{[1, 6, 12, 24].map(hours => <SelectItem key={hours} value={String(hours)}>كل {hours} ساعة</SelectItem>)}</SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">الافتراضي كل ٦ ساعات؛ أي عمليات بعد آخر نسخة ناجحة قد تحتاج إعادة إدخال عند الاستعادة.</p>
+                  </div>}
                   <div className="space-y-1">
-                    <Label>التوكن{cloud?.configured && " (سيبه فاضي عشان يفضل القديم)"}</Label>
-                    <Input dir="ltr" type="password" autoComplete="off" value={cloudForm.token}
+                    <Label htmlFor="backup-token">التوكن{cloud?.configured && " (سيبه فاضي عشان يفضل القديم)"}</Label>
+                    <Input id="backup-token" dir="ltr" type="password" autoComplete="off" value={cloudForm.token}
                       onChange={(e) => setCloudForm({ ...cloudForm, token: e.target.value })} />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div className="space-y-1">
-                      <Label>كلمة سر التشفير{cloud?.configured && " (فاضي = القديمة)"}</Label>
-                      <Input dir="ltr" type="password" autoComplete="new-password" value={cloudForm.password}
+                      <Label htmlFor="backup-password">كلمة سر التشفير{cloud?.configured && " (فاضي = القديمة)"}</Label>
+                      <Input id="backup-password" dir="ltr" type="password" autoComplete="new-password" value={cloudForm.password}
                         onChange={(e) => setCloudForm({ ...cloudForm, password: e.target.value })} />
                     </div>
                     <div className="space-y-1">
-                      <Label>تأكيد كلمة السر</Label>
-                      <Input dir="ltr" type="password" autoComplete="new-password" value={cloudForm.confirm}
+                      <Label htmlFor="backup-confirm">تأكيد كلمة السر</Label>
+                      <Input id="backup-confirm" dir="ltr" type="password" autoComplete="new-password" value={cloudForm.confirm}
                         onChange={(e) => setCloudForm({ ...cloudForm, confirm: e.target.value })} />
                     </div>
                   </div>
-                  <Button onClick={saveCloudConfig} disabled={cloudBusy}>{cloudBusy ? "جاري التحقق..." : "حفظ الإعداد"}</Button>
+                  <Button onClick={saveCloudConfig} disabled={cloudBusy}>{cloudBusy ? "جاري التحقق والرفع..." : "حفظ الإعداد ورفع نسخة"}</Button>
                 </div>
               )}
             </CardContent>

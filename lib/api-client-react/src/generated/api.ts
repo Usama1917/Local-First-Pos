@@ -31,9 +31,12 @@ import type {
   Category,
   CategoryInput,
   CategoryUpdate,
+  CloudBackupConfig,
+  CloudBackupStatus,
   CommissionPayoutInput,
   CommissionPayoutReceipt,
   CommissionPayoutsPage,
+  ConfigureCloudBackup200,
   Craftsman,
   CraftsmanCommissionItem,
   CraftsmanCustomersPage,
@@ -8287,6 +8290,224 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateSettingsMutationOptions(options));
+    }
+
+export const getGetCloudBackupStatusUrl = () => {
+
+
+
+
+  return `/api/backup/cloud/status`
+}
+
+/**
+ * @summary Get encrypted off-site backup status (admin only, no secrets)
+ */
+export const getCloudBackupStatus = async ( options?: RequestInit): Promise<CloudBackupStatus> => {
+
+  return customFetch<CloudBackupStatus>(getGetCloudBackupStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCloudBackupStatusQueryKey = () => {
+    return [
+    `/api/backup/cloud/status`
+    ] as const;
+    }
+
+
+export const getGetCloudBackupStatusQueryOptions = <TData = Awaited<ReturnType<typeof getCloudBackupStatus>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCloudBackupStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCloudBackupStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCloudBackupStatus>>> = ({ signal }) => getCloudBackupStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCloudBackupStatus>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCloudBackupStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getCloudBackupStatus>>>
+export type GetCloudBackupStatusQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get encrypted off-site backup status (admin only, no secrets)
+ */
+
+export function useGetCloudBackupStatus<TData = Awaited<ReturnType<typeof getCloudBackupStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCloudBackupStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCloudBackupStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getConfigureCloudBackupUrl = () => {
+
+
+
+
+  return `/api/backup/cloud/config`
+}
+
+/**
+ * @summary Persist private GitHub backup configuration (admin only)
+ */
+export const configureCloudBackup = async (cloudBackupConfig: CloudBackupConfig, options?: RequestInit): Promise<ConfigureCloudBackup200> => {
+
+  return customFetch<ConfigureCloudBackup200>(getConfigureCloudBackupUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      cloudBackupConfig,)
+  }
+);}
+
+
+
+
+export const getConfigureCloudBackupMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof configureCloudBackup>>, TError,{data: BodyType<CloudBackupConfig>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof configureCloudBackup>>, TError,{data: BodyType<CloudBackupConfig>}, TContext> => {
+
+const mutationKey = ['configureCloudBackup'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof configureCloudBackup>>, {data: BodyType<CloudBackupConfig>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  configureCloudBackup(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfigureCloudBackupMutationResult = NonNullable<Awaited<ReturnType<typeof configureCloudBackup>>>
+    export type ConfigureCloudBackupMutationBody = BodyType<CloudBackupConfig>
+    export type ConfigureCloudBackupMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Persist private GitHub backup configuration (admin only)
+ */
+export const useConfigureCloudBackup = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof configureCloudBackup>>, TError,{data: BodyType<CloudBackupConfig>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof configureCloudBackup>>,
+        TError,
+        {data: BodyType<CloudBackupConfig>},
+        TContext
+      > => {
+      return useMutation(getConfigureCloudBackupMutationOptions(options));
+    }
+
+export const getRunCloudBackupUrl = () => {
+
+
+
+
+  return `/api/backup/cloud/run`
+}
+
+/**
+ * @summary Upload and verify an encrypted snapshot now (admin only)
+ */
+export const runCloudBackup = async ( options?: RequestInit): Promise<CloudBackupStatus> => {
+
+  return customFetch<CloudBackupStatus>(getRunCloudBackupUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getRunCloudBackupMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runCloudBackup>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof runCloudBackup>>, TError,void, TContext> => {
+
+const mutationKey = ['runCloudBackup'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runCloudBackup>>, void> = () => {
+
+
+          return  runCloudBackup(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RunCloudBackupMutationResult = NonNullable<Awaited<ReturnType<typeof runCloudBackup>>>
+
+    export type RunCloudBackupMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Upload and verify an encrypted snapshot now (admin only)
+ */
+export const useRunCloudBackup = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runCloudBackup>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof runCloudBackup>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRunCloudBackupMutationOptions(options));
     }
 
 export const getCreateBackupUrl = () => {

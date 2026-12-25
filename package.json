@@ -12,6 +12,7 @@
     "build:shop": "pnpm --filter @workspace/api-server --filter @workspace/pos run build",
     "start:shop": "pnpm --filter @workspace/api-server run start",
     "test:hosting": "node --test tests/hosting.test.mjs",
+    "test:backup": "node --test tests/cloud-backup.test.mjs",
     "test:mobile": "pnpm run build:shop && playwright test -c playwright.mobile.config.ts",
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck"

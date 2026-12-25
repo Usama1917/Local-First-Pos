@@ -23,9 +23,11 @@ COPY scripts/cloud-backup.mjs ./scripts/cloud-backup.mjs
 COPY artifacts/pos/src/fonts /usr/local/share/fonts/pos
 RUN fc-cache -f
 COPY tests/hosting.test.mjs ./tests/hosting.test.mjs
+COPY tests/cloud-backup.test.mjs ./tests/cloud-backup.test.mjs
+COPY tests/fixtures/cloud-backup-fetch.mjs ./tests/fixtures/cloud-backup-fetch.mjs
 # Exercise the actual Linux runtime before Railway can deploy this image.
 # All test databases are temporary; no volume or production credentials required.
-RUN REQUIRE_PDF=1 node --test tests/hosting.test.mjs
+RUN REQUIRE_PDF=1 node --test tests/hosting.test.mjs tests/cloud-backup.test.mjs
 EXPOSE 8080
 # Railway volumes are root-owned by default. No secrets or shop files in image.
 ENTRYPOINT ["/usr/bin/tini", "--"]

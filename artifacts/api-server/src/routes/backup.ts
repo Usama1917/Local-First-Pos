@@ -117,6 +117,12 @@ const cloudScript = path.join(projectRoot, "scripts", "cloud-backup.mjs");
 
 // The script logs in English (for cmd); show the shop the common causes in Arabic.
 function cloudErrorAr(msg: string): string {
+  if (/already running/.test(msg)) return "في نسخة أو تعديل إعدادات شغال بالفعل — انتظر قليلًا ثم حاول مرة أخرى.";
+  if (/interval must be/.test(msg)) return "اختار تكرار النسخ: ساعة أو ٦ أو ١٢ أو ٢٤ ساعة.";
+  if (/not configured/.test(msg)) return "احفظ إعداد GitHub أولًا.";
+  if (/verification failed/.test(msg)) return "تعذّر تأكيد سلامة النسخة على GitHub — ستتم إعادة المحاولة.";
+  if (/too large/.test(msg)) return "النسخة تجاوزت حد الرفع إلى GitHub — احتفظ بنسخة محلية وجهّز تخزينًا خارجيًا أكبر.";
+  if (/Git Repository is empty/i.test(msg)) return "الريبو فارغ — أضف ملف README على GitHub ثم أعد المحاولة.";
   if (/→ 401/.test(msg)) return "التوكن غلط أو انتهت صلاحيته — اعمل توكن جديد ودخّله من «تعديل الإعداد».";
   if (/NOT private/.test(msg)) return "الريبو عام (Public) — لازم تخليه خاص (Private) من إعدادات الريبو على GitHub الأول.";
   if (/→ (403|404)/.test(msg)) return "التوكن مالوش صلاحية على الريبو ده — لازم Contents: Read and write على نفس الريبو.";
@@ -153,8 +159,8 @@ router.get("/backup/cloud/status", (_req, res) => {
 
 // Save repo/token/password (empty token/password = keep current) + register the daily task.
 router.post("/backup/cloud/config", (req, res) => {
-  const { repo, token, password } = req.body || {};
-  runCloud(["configure"], { repo, token, password })
+  const { repo, token, password, intervalHours } = req.body || {};
+  runCloud(["configure"], { repo, token, password, intervalHours })
     .then(() => res.json({ success: true }))
     .catch((e) => res.status(400).json({ error: e.message }));
 });

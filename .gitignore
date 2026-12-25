@@ -77,3 +77,8 @@ PRODUCTION_DATA_CLEANUP_NOTE.txt
 # Browser regression artifacts (synthetic test data/screenshots only).
 /test-results/
 /playwright-report/
+cloud-backup.lock*
+cloud-backup.json.*.tmp
+
+# Local backup recovery secret — never commit or publish.
+/backup-recovery.local.txt
