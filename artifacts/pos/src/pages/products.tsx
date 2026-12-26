@@ -481,7 +481,7 @@ export default function ProductsPage() {
 
           <ProductFormFields form={form} setForm={setForm} lists={lists} scanEnabled={showAddDialog} />
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button type="button" variant="secondary" className="flex-1" onClick={addToQueue}>
               <Plus className="h-4 w-4 ml-2" />إضافة للدفعة (لسه مش محفوظ)
             </Button>
@@ -584,8 +584,8 @@ export default function ProductsPage() {
 
       <Card>
         <CardContent className="p-4">
-          <div className="flex gap-3">
-            <div className="relative flex-1">
+          <div className="flex flex-wrap gap-3">
+            <div className="relative min-w-48 flex-1">
               <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input className="pr-9" placeholder="بحث بالاسم أو الكود..." value={search} onChange={e => setSearch(e.target.value)} onKeyDown={onSearchKeyDown} />
             </div>

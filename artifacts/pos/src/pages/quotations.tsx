@@ -21,6 +21,7 @@ import {
 import { DeleteButton } from "@/components/ui/delete-confirm";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
+import { ListFooter, LIST_ALL, LIST_PAGE } from "@/components/list-footer";
 import { Input } from "@/components/ui/input";
 import { NumericInput } from "@/components/ui/numeric-input";
 import { Button } from "@/components/ui/button";
@@ -147,7 +148,7 @@ function QuotationDialog({ onClose, open, quotationId, onOpenQuotation }: {
       if (p) addToCart(p);
       else toast.error(`منتج غير موجود بالباركود: ${code}`);
     },
-    { enabled: open && !readOnly },
+    { enabled: open && !readOnly, restoreField: true },
   );
 
   const [restored, setRestored] = useState(false);
@@ -175,7 +176,7 @@ function QuotationDialog({ onClose, open, quotationId, onOpenQuotation }: {
   });
 
   const subtotal = cart.reduce((s, i) => s + i.total, 0);
-  const total = subtotal - discount;
+  const total = Math.max(0, subtotal - discount);
 
   const refreshLists = (id?: number) => {
     qc.invalidateQueries({ queryKey: getListQuotationsQueryKey({}) });
@@ -482,6 +483,7 @@ function QuotationDialog({ onClose, open, quotationId, onOpenQuotation }: {
 }
 
 export default function QuotationsPage() {
+  const [limit, setLimit] = useState(LIST_PAGE);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [craftsmanFilter, setCraftsmanFilter] = useState("");
@@ -497,7 +499,7 @@ export default function QuotationsPage() {
     search: search || undefined,
     status: statusFilter || undefined,
     craftsmanId: craftsmanFilter ? Number(craftsmanFilter) : undefined,
-    limit: 100,
+    limit,
   };
   const { data, isLoading } = useListQuotations(params, { query: { queryKey: getListQuotationsQueryKey(params) } });
   const convertToInvoice = useConvertQuotationToInvoice();
@@ -631,6 +633,7 @@ export default function QuotationsPage() {
               )}
             </tbody>
           </Table>
+          <ListFooter shown={quotations.length} total={(data as any)?.total ?? 0} onShowAll={() => setLimit(LIST_ALL)} />
         </CardContent>
       </Card>
     </div>

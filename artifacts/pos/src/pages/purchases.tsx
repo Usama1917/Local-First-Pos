@@ -17,6 +17,7 @@ import {
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
+import { ListFooter, LIST_ALL, LIST_PAGE } from "@/components/list-footer";
 import { Input } from "@/components/ui/input";
 import { NumericInput } from "@/components/ui/numeric-input";
 import { Button } from "@/components/ui/button";
@@ -140,7 +141,7 @@ function NewPurchaseDialog({ onClose, open, invoiceId }: { onClose: () => void; 
       if (p) addProduct(p);
       else toast.error(`منتج غير موجود بالباركود: ${code}`);
     },
-    { enabled: open },
+    { enabled: open, restoreField: true },
   );
 
   const [restored, setRestored] = useState(false);
@@ -333,11 +334,11 @@ function NewPurchaseDialog({ onClose, open, invoiceId }: { onClose: () => void; 
             {items.map((item, idx) => (
               <tr key={idx} className="border-b">
                 <td className="p-2 font-medium truncate">{item.productName}</td>
-                <td className="p-2"><Input type="number" disabled={readOnly} className="h-7 text-xs text-center w-full" value={item.quantity} onChange={e => updateItem(idx, "quantity", e.target.value === "" ? item.quantity : (parseFloat(e.target.value) || 0))} /></td>
-                <td className="p-2"><Input type="number" disabled={readOnly} className="h-7 text-xs w-full" value={item.listPrice} onChange={e => updateItem(idx, "listPrice", parseFloat(e.target.value) || 0)} /></td>
+                <td className="p-2"><NumericInput disabled={readOnly} decimals={3} inputMode="decimal" className="h-7 text-xs text-center w-full" value={item.quantity} onValue={n => { if (n > 0) updateItem(idx, "quantity", n); }} /></td>
+                <td className="p-2"><NumericInput disabled={readOnly} inputMode="decimal" placeholder="0" className="h-7 text-xs w-full" value={item.listPrice} onValue={n => updateItem(idx, "listPrice", Math.max(0, n))} /></td>
                 <td className="p-2"><NumericInput disabled={readOnly} className="h-7 text-xs w-full" placeholder="0" title="الخصم التجاري % — قيمة سالبة تعني إضافة على السعر" value={item.supplierDiscount} onValue={n => updateItem(idx, "supplierDiscount", n)} /></td>
                 <td className="p-2 text-left text-muted-foreground">{formatCurrency(item.netPrice)}</td>
-                <td className="p-2"><Input type="number" disabled={readOnly} className="h-7 text-xs w-full" value={item.extraCost} onChange={e => updateItem(idx, "extraCost", parseFloat(e.target.value) || 0)} /></td>
+                <td className="p-2"><NumericInput disabled={readOnly} inputMode="decimal" placeholder="0" className="h-7 text-xs w-full" value={item.extraCost} onValue={n => updateItem(idx, "extraCost", n)} /></td>
                 <td className="p-2 text-left font-medium">{formatCurrency(item.trueCost)}</td>
                 <td className="p-2 text-left font-bold">{formatCurrency(item.total)}</td>
                 <td className="p-2 text-center">
@@ -397,11 +398,12 @@ function NewPurchaseDialog({ onClose, open, invoiceId }: { onClose: () => void; 
 }
 
 export default function PurchasesPage() {
+  const [limit, setLimit] = useState(LIST_PAGE);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   // null  = nothing open · "new" = blank invoice · number = an existing invoice's id
   const [openId, setOpenId] = useState<number | "new" | null>(null);
-  const params = { search: search || undefined, status: statusFilter || undefined, limit: 100 };
+  const params = { search: search || undefined, status: statusFilter || undefined, limit };
   const { data, isLoading } = useListPurchaseInvoices(params, { query: { queryKey: getListPurchaseInvoicesQueryKey(params) } });
   const invoices = (data as any)?.items || [];
   // Keyboard navigation for the invoices table (Arrow Up/Down + Enter opens the row).
@@ -494,6 +496,7 @@ export default function PurchasesPage() {
             )}
           </tbody>
         </Table>
+          <ListFooter shown={invoices.length} total={(data as any)?.total ?? 0} onShowAll={() => setLimit(LIST_ALL)} />
       </CardContent></Card>
     </div>
   );

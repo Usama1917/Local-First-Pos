@@ -15,6 +15,7 @@ import {
   useGetDraft,
   useDeleteDraft,
   getProduct,
+  getSalesInvoice,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,6 +33,7 @@ import { useListKeyboardNav } from "@/hooks/use-list-keyboard-nav";
 import { useHotkeys, type Hotkey } from "@/hooks/use-hotkeys";
 import { ShortcutHintBar } from "@/components/shortcut-hint-bar";
 import { InvoiceProfitCard } from "@/components/invoice-profit-card";
+import { dropDraft } from "@/hooks/use-draft-autosave";
 import { beep } from "@/lib/feedback";
 import { Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle, X, Package, AlertTriangle, Pencil } from "lucide-react";
 import { toast } from "sonner";
@@ -95,7 +97,12 @@ export default function POSPage() {
   const [showFinalizeDialog, setShowFinalizeDialog] = useState(false);
   const [showDraftDialog, setShowDraftDialog] = useState(false);
   const [draftData, setDraftData] = useState<any>(null);
-  const draftSaved = useRef(false);
+  const lastSave = useRef<Promise<unknown>>(Promise.resolve());
+  // One submit at a time: a held Ctrl+Enter would otherwise record the sale again and again.
+  const submitting = useRef(false);
+  // Created but not confirmed finalized (the reply was lost): a retry finishes this one
+  // instead of selling the same cart twice.
+  const pendingSale = useRef<{ key: string; inv: any } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Amend mode: /pos?amend=<invoiceId> re-opens a closed invoice here with all its
@@ -154,7 +161,7 @@ export default function POSPage() {
   useEffect(() => {
     // Held drafts belong to the "new sale" flow — never offer one over an amendment.
     if (amendId) return;
-    if (existingDraft && !draftSaved.current && cart.length === 0) {
+    if (existingDraft && cart.length === 0) {
       try {
         const parsed = JSON.parse(existingDraft.data);
         if (parsed?.cart?.length > 0) {
@@ -171,7 +178,8 @@ export default function POSPage() {
 
   const changeDiscountMode = (mode: DiscountMode) => {
     setDiscountMode(mode);
-    setDiscountValue((v) => Math.min(v, mode === "percent" ? 100 : subtotal));
+    // An amount over 100 is no percentage — start from 0 rather than give everything away.
+    setDiscountValue((v) => (mode === "percent" ? (v > 100 ? 0 : v) : Math.min(v, subtotal)));
     try { localStorage.setItem(DISCOUNT_MODE_KEY, mode); } catch { /* the choice just isn't remembered */ }
   };
 
@@ -179,13 +187,13 @@ export default function POSPage() {
     // Autosaving an amendment would overwrite an unrelated held new-sale draft.
     if (amendId) return;
     if (cart.length === 0) return;
-    saveDraft.mutate({
+    lastSave.current = saveDraft.mutateAsync({
       data: {
         type: "sales_invoice",
         entityId: "new",
         data: JSON.stringify({ cart, customerId, craftsmanId, invoiceDiscount, discountMode, discountValue, paymentType, paidAmount, notes }),
       },
-    });
+    }).catch(() => {});
   }, [cart, customerId, craftsmanId, invoiceDiscount, discountMode, discountValue, paymentType, paidAmount, notes, amendId]);
 
   useEffect(() => {
@@ -239,7 +247,7 @@ export default function POSPage() {
       if (p) addToCart(p);
       else { beep("error"); toast.error(`منتج غير موجود بالباركود: ${code}`); }
     },
-    { enabled: !showFinalizeDialog && !showDraftDialog },
+    { enabled: !showFinalizeDialog && !showDraftDialog, restoreField: true },
   );
 
   const updateQty = (idx: number, delta: number) => {
@@ -296,7 +304,11 @@ export default function POSPage() {
 
   const removeItem = (idx: number) => setCart(prev => prev.filter((_, i) => i !== idx));
 
-  const clearCart = () => {
+  const discardDraft = () =>
+    dropDraft(qc, "sales_invoice", "new", lastSave.current, () => deleteDraft.mutateAsync({ type: "sales_invoice", entityId: "new" }));
+
+  const clearCart = async () => {
+    pendingSale.current = null;
     setCart([]);
     setCustomerId("");
     setCraftsmanId("");
@@ -306,7 +318,7 @@ export default function POSPage() {
     setPaidAmount("");
     setNotes("");
     // Only the new-sale flow owns the held draft; an amendment must leave it alone.
-    if (!amendId) deleteDraft.mutate({ type: "sales_invoice", entityId: "new" });
+    if (!amendId) await discardDraft();
   };
 
   // Money already collected on the original follows the customer to the corrected
@@ -329,6 +341,8 @@ export default function POSPage() {
       toast.error("التسوية على الحساب تحتاج عميل مسجّل — اختر العميل أو سوِّ الفرق نقدي");
       return;
     }
+    if (submitting.current) return;
+    submitting.current = true;
     try {
       const inv = await amendInvoice.mutateAsync({
         id: original.id,
@@ -352,35 +366,45 @@ export default function POSPage() {
     } catch (e: any) {
       beep("error");
       toast.error(e.message || "خطأ أثناء تعديل الفاتورة");
+    } finally {
+      submitting.current = false;
     }
   };
 
   const handleFinalize = async () => {
     if (cart.length === 0) { toast.error("السلة فارغة"); return; }
     const fp = paymentType === "cash" ? total : paymentType === "credit" ? 0 : parseFloat(paidAmount) || 0;
+    if (submitting.current) return;
+    submitting.current = true;
+    const data = {
+      customerId: customerId ? Number(customerId) : undefined,
+      craftsmanId: craftsmanId ? Number(craftsmanId) : undefined,
+      paymentType,
+      paidAmount: fp,
+      discount: invoiceDiscount,
+      notes: notes || undefined,
+      items: cart.map(i => ({ productId: i.productId, quantity: i.quantity, unitPrice: i.sellingPrice, discount: i.discount })),
+    };
     try {
-      const inv = await createInvoice.mutateAsync({
-        data: {
-          customerId: customerId ? Number(customerId) : undefined,
-          craftsmanId: craftsmanId ? Number(craftsmanId) : undefined,
-          paymentType,
-          paidAmount: fp,
-          discount: invoiceDiscount,
-          notes: notes || undefined,
-          items: cart.map(i => ({ productId: i.productId, quantity: i.quantity, unitPrice: i.sellingPrice, discount: i.discount })),
-        },
-      });
-      await finalizeInvoice.mutateAsync({ id: inv.id, data: { paymentType, paidAmount: fp } });
-      // Stock, customer debt and dashboard all just changed — refresh caches so the
-      // next search/customer view isn't stale for up to 30s.
-      qc.invalidateQueries();
+      const key = JSON.stringify(data);
+      const retry = pendingSale.current?.key === key;
+      const inv = retry ? pendingSale.current!.inv : await createInvoice.mutateAsync({ data });
+      pendingSale.current = { key, inv };
+      if (!retry || (await getSalesInvoice(inv.id)).status === "draft") {
+        await finalizeInvoice.mutateAsync({ id: inv.id, data: { paymentType, paidAmount: fp } });
+      }
       beep("success");
       toast.success(`تم إنشاء الفاتورة ${inv.serial} بنجاح`);
       setShowFinalizeDialog(false);
-      clearCart();
+      await clearCart();
+      // Stock, customer debt and dashboard all just changed — refresh caches so the
+      // next search/customer view isn't stale for up to 30s.
+      qc.invalidateQueries();
     } catch (e: any) {
       beep("error");
       toast.error(e.message || "خطأ أثناء إنشاء الفاتورة");
+    } finally {
+      submitting.current = false;
     }
   };
 
@@ -457,7 +481,7 @@ export default function POSPage() {
           <p className="text-muted-foreground">تم العثور على مسودة غير مكتملة. هل تريد استكمالها أم حذفها؟</p>
           <DialogFooter className="flex gap-2">
             <Button onClick={restoreDraft}>استكمال المسودة</Button>
-            <Button variant="outline" onClick={() => { deleteDraft.mutate({ type: "sales_invoice", entityId: "new" }); setShowDraftDialog(false); }}>حذف وبدء جديد</Button>
+            <Button variant="outline" onClick={() => { void discardDraft(); setShowDraftDialog(false); }}>حذف وبدء جديد</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -716,6 +740,7 @@ export default function POSPage() {
                           <NumericInput
                             className="h-7 w-14 text-center font-semibold px-1"
                             value={item.quantity}
+                            decimals={3}
                             inputMode="decimal"
                             aria-label={`كمية ${item.productName}`}
                             onValue={n => setQty(idx, n)}

@@ -9,15 +9,15 @@ import { Input } from "@/components/ui/input";
  * to NaN→0. Local text state holds what's typed; the parsed number is pushed up
  * on every valid change, and the text re-syncs from the prop when not focused.
  */
-export function NumericInput({ value, onValue, ...props }: { value: number; onValue: (n: number) => void } & Omit<React.ComponentProps<typeof Input>, "value" | "onChange">) {
-  const fmt = (n: number) => (n ? String(Math.round(n * 100) / 100) : "");
+export function NumericInput({ value, onValue, decimals = 2, ...props }: { value: number; onValue: (n: number) => void; /** Decimals shown when not typing (3 for weights). */ decimals?: number } & Omit<React.ComponentProps<typeof Input>, "value" | "onChange">) {
+  const fmt = (n: number) => (n ? String(Number(n.toFixed(decimals))) : "");
   const [text, setText] = useState(() => fmt(value));
   const focused = useRef(false);
   useEffect(() => {
     // Re-sync when not focused; while focused, only re-sync if the parent clamped
-    // a COMPLETE number we'd typed (leave partial entries like "5." or "-" alone).
+    // a COMPLETE number we'd typed (leave partial entries like "5.", "-" or the "0" of "0.5" alone).
     if (!focused.current) { setText(fmt(value)); return; }
-    if (/^-?\d+(\.\d+)?$/.test(text) && parseFloat(text) !== value) setText(fmt(value));
+    if (/^-?\d+(\.\d+)?$/.test(text) && parseFloat(text) !== 0 && parseFloat(text) !== value) setText(fmt(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
   return (

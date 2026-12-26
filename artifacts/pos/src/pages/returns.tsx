@@ -16,6 +16,7 @@ import { DeleteButton } from "@/components/ui/delete-confirm";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { NumericInput } from "@/components/ui/numeric-input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -36,7 +37,7 @@ export default function ReturnsPage() {
   const [loading, setLoading] = useState(false);
 
   // per-line return state, keyed by productId
-  const [retQty, setRetQty] = useState<Record<number, string>>({});
+  const [retQty, setRetQty] = useState<Record<number, number>>({});
   const [restock, setRestock] = useState<Record<number, boolean>>({});
   // exchange (new) items
   const [newItems, setNewItems] = useState<any[]>([]);
@@ -111,15 +112,15 @@ export default function ReturnsPage() {
 
   const items = invoice?.items || [];
   const returnedTotal = items.reduce(
-    (s: number, it: any) => s + (parseFloat(retQty[it.productId]) || 0) * it.unitPrice, 0);
+    (s: number, it: any) => s + (retQty[it.productId] || 0) * it.unitPrice, 0);
   const newItemsTotal = newItems.reduce((s, it) => s + (it.quantity || 0) * (it.unitPrice || 0), 0);
   const net = Math.round((newItemsTotal - returnedTotal) * 100) / 100;
-  const hasSelection = returnedTotal > 0 || newItems.some((i) => i.quantity > 0);
+  const hasSelection = items.some((it: any) => retQty[it.productId] > 0) || newItems.some((i) => i.quantity > 0);
   const isExchange = newItems.length > 0;
 
-  const setQty = (it: any, raw: string) => {
-    const v = Math.max(0, Math.min(parseFloat(raw) || 0, it.availableQty));
-    setRetQty((prev) => ({ ...prev, [it.productId]: String(v) }));
+  const setQty = (it: any, n: number) => {
+    const v = Math.max(0, Math.min(n, it.availableQty));
+    setRetQty((prev) => ({ ...prev, [it.productId]: v }));
   };
 
   const handleSubmit = async () => {
@@ -127,10 +128,10 @@ export default function ReturnsPage() {
     if (!hasSelection) { toast.error("اختر صنفًا للمرتجع أو الاستبدال"); return; }
     if (settlement === "account" && !invoice.customerId) { toast.error("التسوية على الحساب تحتاج فاتورة باسم عميل"); return; }
     const returnedItems = items
-      .filter((it: any) => (parseFloat(retQty[it.productId]) || 0) > 0)
+      .filter((it: any) => (retQty[it.productId] || 0) > 0)
       .map((it: any) => ({
         productId: it.productId,
-        quantity: parseFloat(retQty[it.productId]),
+        quantity: retQty[it.productId],
         unitPrice: it.unitPrice,
         restock: restock[it.productId] !== false,
       }));
@@ -209,7 +210,7 @@ export default function ReturnsPage() {
               </thead>
               <tbody>
                 {items.map((it: any) => {
-                  const q = parseFloat(retQty[it.productId]) || 0;
+                  const q = retQty[it.productId] || 0;
                   const rs = restock[it.productId] !== false;
                   const disabled = it.availableQty <= 0;
                   return (
@@ -218,14 +219,19 @@ export default function ReturnsPage() {
                       <td className="p-2 text-center">{it.quantity}</td>
                       <td className="p-2 text-center text-muted-foreground">{it.returnedQty || 0}</td>
                       <td className="p-2 text-center font-semibold">{it.availableQty}</td>
-                      <td className="p-2 text-left">{formatCurrency(it.unitPrice)}</td>
+                      <td className="p-2 text-left">
+                        {formatCurrency(it.unitPrice)}
+                        {Math.abs((it.listUnitPrice ?? it.unitPrice) - it.unitPrice) > 0.005 && (
+                          <span className="block text-[11px] text-muted-foreground">بعد الخصم — الأصل {formatCurrency(it.listUnitPrice)}</span>
+                        )}
+                      </td>
                       <td className="p-2">
-                        <Input
-                          type="number" min={0} max={it.availableQty} disabled={disabled}
+                        <NumericInput
+                          disabled={disabled} decimals={3} inputMode="decimal" aria-label={`كمية إرجاع ${it.productName}`}
                           className="h-8 text-center"
-                          value={retQty[it.productId] ?? ""}
+                          value={retQty[it.productId] ?? 0}
                           placeholder="0"
-                          onChange={(e) => setQty(it, e.target.value)}
+                          onValue={(n) => setQty(it, n)}
                         />
                       </td>
                       <td className="p-2 text-center">
@@ -279,8 +285,8 @@ export default function ReturnsPage() {
                   {newItems.map((it, idx) => (
                     <tr key={it.productId} className="border-b">
                       <td className="p-2 font-medium">{it.productName}</td>
-                      <td className="p-2"><Input type="number" min={1} className="h-8 text-center" value={it.quantity} onChange={(e) => updateNewItem(idx, "quantity", parseFloat(e.target.value) || 0)} /></td>
-                      <td className="p-2"><Input type="number" className="h-8" value={it.unitPrice} onChange={(e) => updateNewItem(idx, "unitPrice", parseFloat(e.target.value) || 0)} /></td>
+                      <td className="p-2"><NumericInput decimals={3} inputMode="decimal" placeholder="0" className="h-8 text-center" value={it.quantity} onValue={(n) => updateNewItem(idx, "quantity", Math.max(0, n))} /></td>
+                      <td className="p-2"><NumericInput inputMode="decimal" placeholder="0" className="h-8" value={it.unitPrice} onValue={(n) => updateNewItem(idx, "unitPrice", Math.max(0, n))} /></td>
                       <td className="p-2 text-left font-semibold">{formatCurrency((it.quantity || 0) * (it.unitPrice || 0))}</td>
                       <td className="p-2"><Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => removeNewItem(idx)}><Trash2 className="h-3.5 w-3.5" /></Button></td>
                     </tr>

@@ -18,6 +18,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { NumericInput } from "@/components/ui/numeric-input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -91,11 +92,13 @@ function StockCountDetail({ countId, onClose }: { countId: number; onClose: () =
                   <td className="p-2 text-center font-semibold">{item.systemQty}</td>
                   <td className="p-2 text-center">
                     {count.status === "draft" ? (
-                      <Input
-                        type="number"
+                      <NumericInput
+                        decimals={3}
+                        inputMode="decimal"
+                        placeholder="0"
                         className="h-7 w-20 text-center mx-auto"
                         value={counted}
-                        onChange={e => updateItem(item.productId, parseFloat(e.target.value) || 0)}
+                        onValue={n => updateItem(item.productId, Math.max(0, n))}
                       />
                     ) : <span>{item.countedQty}</span>}
                   </td>

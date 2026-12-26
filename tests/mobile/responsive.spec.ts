@@ -93,11 +93,11 @@ test("cashier edits quantity, surcharge and total then saves a real test sale", 
   await page.getByPlaceholder("ابحث بالاسم أو الكود أو الباركود...").fill(product.sku);
   await page.getByText(name, { exact: true }).click();
   await page.getByRole("textbox", { name: `كمية ${name}`, exact: true }).fill("2.5");
-  await page.getByRole("textbox", { name: `خصم ${name}`, exact: true }).fill("-5");
+  await page.getByRole("textbox", { name: `نسبة خصم ${name}`, exact: true }).fill("-10");
   await expect(page.getByRole("textbox", { name: `إجمالي ${name}`, exact: true })).toHaveValue("55");
   await page.getByRole("textbox", { name: `إجمالي ${name}`, exact: true }).fill("60");
   await page.getByRole("textbox", { name: `إجمالي ${name}`, exact: true }).blur();
-  await expect(page.getByRole("textbox", { name: `خصم ${name}`, exact: true })).toHaveValue("-10");
+  await expect(page.getByRole("textbox", { name: `نسبة خصم ${name}`, exact: true })).toHaveValue("-20");
   await fits(page);
   await page.screenshot({ path: info.outputPath("cashier.png"), fullPage: true });
   await page.getByRole("button", { name: "إنهاء الفاتورة", exact: true }).click();
@@ -189,7 +189,7 @@ test("purchase and quotation line editors save through touch-accessible controls
   await page.getByRole("button", { name: "تسعيرة جديدة", exact: true }).click();
   await dialog.getByPlaceholder("ابحث عن منتج...").fill(sku);
   await dialog.getByText(productName, { exact: false }).first().click();
-  await dialog.getByRole("row").filter({ hasText: productName }).getByRole("textbox").fill("-5");
+  await dialog.getByRole("row").filter({ hasText: productName }).getByRole("textbox").last().fill("-5");
   await fits(page);
   const quotation = page.waitForResponse(r => r.url().endsWith("/api/quotations") && r.request().method() === "POST");
   await dialog.getByRole("button", { name: "حفظ التسعيرة", exact: true }).click();

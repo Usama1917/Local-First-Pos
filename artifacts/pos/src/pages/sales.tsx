@@ -16,6 +16,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { DeleteButton } from "@/components/ui/delete-confirm";
 import JsBarcode from "jsbarcode";
 import { Card, CardContent } from "@/components/ui/card";
+import { ListFooter, LIST_ALL, LIST_PAGE } from "@/components/list-footer";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -252,6 +253,7 @@ function InvoiceDetail({ invoiceId }: { invoiceId: number }) {
 }
 
 export default function SalesPage() {
+  const [limit, setLimit] = useState(LIST_PAGE);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("");
@@ -280,7 +282,7 @@ export default function SalesPage() {
     status: statusFilter || undefined,
     paymentType: paymentFilter || undefined,
     craftsmanId: craftsmanFilter ? Number(craftsmanFilter) : undefined,
-    limit: 100,
+    limit,
   };
   const { data, isLoading } = useListSalesInvoices(params, { query: { queryKey: getListSalesInvoicesQueryKey(params) } });
   const invoices = (data as any)?.items || [];
@@ -480,6 +482,7 @@ export default function SalesPage() {
               )}
             </tbody>
           </Table>
+          <ListFooter shown={invoices.length} total={(data as any)?.total ?? 0} onShowAll={() => setLimit(LIST_ALL)} />
         </CardContent>
       </Card>
     </div>

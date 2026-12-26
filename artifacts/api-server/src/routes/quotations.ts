@@ -54,7 +54,7 @@ router.post("/quotations", (req, res) => {
 
   let subtotal = 0;
   for (const item of items) subtotal += (item.unitPrice * item.quantity) - (item.discount || 0);
-  const total = subtotal - discount;
+  const total = Math.max(0, subtotal - discount);
 
   let qId = 0;
   db.exec("BEGIN");
@@ -109,7 +109,7 @@ router.patch("/quotations/:id", (req, res) => {
       db.prepare("DELETE FROM quotation_items WHERE quotationId = ?").run(id);
       let subtotal = 0;
       for (const item of items) subtotal += (item.unitPrice * item.quantity) - (item.discount || 0);
-      const total = subtotal - effDiscount;
+      const total = Math.max(0, subtotal - effDiscount);
       db.prepare("UPDATE quotations SET subtotal = ?, total = ? WHERE id = ?").run(subtotal, total, id);
       const insertItem = db.prepare("INSERT INTO quotation_items (quotationId, productId, quantity, unitPrice, discount, total, notes) VALUES (?,?,?,?,?,?,?)");
       for (const item of items) {
@@ -120,7 +120,7 @@ router.patch("/quotations/:id", (req, res) => {
 
     // A discount-only edit must re-derive the total too (items didn't change).
     if (items === undefined) {
-      db.prepare("UPDATE quotations SET total = subtotal - ? WHERE id = ?").run(effDiscount, id);
+      db.prepare("UPDATE quotations SET total = MAX(0, subtotal - ?) WHERE id = ?").run(effDiscount, id);
     }
     db.prepare(`UPDATE quotations SET
       customerId = ?, craftsmanId = ?,
@@ -194,6 +194,13 @@ router.post("/quotations/:id/convert", (req, res) => {
       updateStock.run(item.quantity, item.productId);
       insertMove.run(item.productId, "sale", item.quantity, before, before - item.quantity, "sales_invoice", invId, `فاتورة ${serial}`);
     }
+
+    // Freeze the cost like a cashier sale, so a later purchase can't move this profit.
+    db.prepare(`
+      UPDATE sales_invoice_items SET costAtSale = COALESCE(
+        (SELECT p.trueCost FROM products p WHERE p.id = sales_invoice_items.productId), 0)
+      WHERE invoiceId = ?
+    `).run(invId);
 
     db.prepare("UPDATE quotations SET status = 'converted', convertedInvoiceId = ?, updatedBy = ?, updatedAt = datetime('now') WHERE id = ?").run(invId, actorName(req), id);
     db.exec("COMMIT");

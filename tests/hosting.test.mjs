@@ -327,3 +327,32 @@ test("local mode still works; copied legacy accounts migrate only in hosted mode
   assert.equal((await request(server, "/products", { token })).status, 401);
   assert.equal((await request(server, "/users", { token: hostedToken })).data.items[0].password, "");
 });
+
+test("a return gives back what was paid, and a converted quotation freezes its cost", async t => {
+  const server = await start(temporary(t));
+  t.after(() => server.stop());
+  const token = await login(server);
+  const post = async (url, body) => {
+    const r = await request(server, url, { token, method: "POST", body });
+    assert.ok(r.status < 300, JSON.stringify(r.data));
+    return r.data;
+  };
+  const a = await post("/products", { nameAr: "خلاط", sku: "R1", sellingPrice: 100, trueCost: 60, currentStock: 10 });
+  const b = await post("/products", { nameAr: "سلك", sku: "R2", sellingPrice: 80, trueCost: 40, currentStock: 10, soldByWeight: true });
+  // 2×100 − 20 = 180, 2.5×80 = 200 → 380, invoice discount 38 (10%) → 342 paid.
+  const sale = await post("/sales", { discount: 38, paymentType: "cash", items: [
+    { productId: a.id, quantity: 2, unitPrice: 100, discount: 20 }, { productId: b.id, quantity: 2.5, unitPrice: 80 }] });
+  await post(`/sales/${sale.id}/finalize`, {});
+  const { data: inv } = await request(server, `/returns/lookup/${sale.serial}`, { token });
+  assert.ok(Math.abs(inv.items[0].unitPrice - 81) < 1e-9);
+  assert.equal(inv.items[0].listUnitPrice, 100);
+  const ret = await post("/returns", { originalInvoiceId: sale.id,
+    returnedItems: inv.items.map(i => ({ productId: i.productId, quantity: i.quantity, unitPrice: i.unitPrice })) });
+  assert.equal(ret.returnedTotal, 342);
+  assert.equal((await request(server, `/sales/${sale.id}`, { token })).data.profit, 0);
+
+  const q = await post("/quotations", { items: [{ productId: a.id, quantity: 1, unitPrice: 100 }] });
+  const converted = await post(`/quotations/${q.id}/convert`, { paymentType: "cash" });
+  const { data: full } = await request(server, `/sales/${converted.id}`, { token });
+  assert.equal(full.items[0].costAtSale, 60);
+});

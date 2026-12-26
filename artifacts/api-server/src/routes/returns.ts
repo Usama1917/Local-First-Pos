@@ -57,9 +57,14 @@ router.get("/returns/lookup/:serial", (req, res) => {
     WHERE sii.invoiceId = ? ORDER BY sii.id
   `).all(inv.id) as any[];
 
+  // Give back what was actually PAID per unit: the line price after its own discount
+  // and its share of the invoice discount (or surcharge) — not the price before them.
+  const share = inv.subtotal > 0 ? inv.total / inv.subtotal : 1;
   const items = rawItems.map((it) => {
+    const listUnitPrice = it.unitPrice;
+    const unitPrice = it.quantity > 0 ? (it.total / it.quantity) * share : it.unitPrice;
     const returnedQty = alreadyReturned(inv.id, it.productId);
-    return { ...it, returnedQty, availableQty: Math.max(0, it.quantity - returnedQty) };
+    return { ...it, unitPrice, listUnitPrice, returnedQty, availableQty: Math.max(0, it.quantity - returnedQty) };
   });
 
   res.json({ ...inv, items });

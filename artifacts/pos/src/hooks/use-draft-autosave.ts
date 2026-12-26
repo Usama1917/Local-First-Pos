@@ -1,5 +1,20 @@
 import { useEffect, useRef } from "react";
-import { useGetDraft, useSaveDraft, useDeleteDraft } from "@workspace/api-client-react";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useGetDraft, useSaveDraft, useDeleteDraft, getGetDraftQueryKey } from "@workspace/api-client-react";
+
+/**
+ * Delete a held draft for good: after any save still on its way, and out of the
+ * query cache too — otherwise the finished document is offered again as a draft
+ * and could be recorded twice.
+ */
+export async function dropDraft(qc: QueryClient, type: string, entityId: string, pendingSave: Promise<unknown>, remove: () => Promise<unknown>) {
+  const queryKey = getGetDraftQueryKey(type, entityId);
+  qc.setQueryData(queryKey, null);
+  await pendingSave;
+  await remove().catch(() => {});
+  await qc.cancelQueries({ queryKey }); // a read that started before the delete
+  qc.setQueryData(queryKey, null);
+}
 
 /**
  * Periodically persists an in-progress form (cart, selections, …) to the server
@@ -22,6 +37,8 @@ export function useDraftAutosave(opts: {
   const { data: existingDraft } = useGetDraft(type, entityId);
   const saveDraft = useSaveDraft();
   const deleteDraft = useDeleteDraft();
+  const qc = useQueryClient();
+  const lastSave = useRef<Promise<unknown>>(Promise.resolve());
   const handled = useRef(false);
   const onRestoreRef = useRef(onRestore);
   onRestoreRef.current = onRestore;
@@ -42,16 +59,16 @@ export function useDraftAutosave(opts: {
   useEffect(() => {
     if (!enabled || !hasContent) return;
     const t = setTimeout(() => {
-      saveDraft.mutate({ data: { type, entityId, data: JSON.stringify(data) } });
+      lastSave.current = saveDraft.mutateAsync({ data: { type, entityId, data: JSON.stringify(data) } }).catch(() => {});
     }, 1500);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, hasContent, JSON.stringify(data)]);
 
   // Call after a successful save (or "start over") to drop the persisted draft.
-  const clearDraft = () => {
+  const clearDraft = async () => {
     handled.current = true;
-    deleteDraft.mutate({ type, entityId });
+    await dropDraft(qc, type, entityId, lastSave.current, () => deleteDraft.mutateAsync({ type, entityId }));
   };
 
   return { clearDraft };
